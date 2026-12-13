@@ -9,7 +9,7 @@ Built for the Long Tail hackathon, Trading & Financial Markets track (CoinGecko 
 - Live app: _deploy URL_
 - Demo video (3 min): _link_
 
-![Receipt](docs/screenshot-receipt.png)
+![Receipt and priced fills](docs/screenshot-receipt.png)
 
 ## Who it's for
 
@@ -18,8 +18,9 @@ Any Solana trader who routes through Jupiter, Raydium, Orca, Meteora or the long
 ## How a fill is priced
 
 1. **Swaps.** CoinGecko's onchain wallet-trades feed returns every swap leg for the wallet. Legs are grouped by transaction signature, and intermediate tokens cancel, so a routed `BONK → SOL → USDC` counts once, as `BONK → USDC`. Arbitrage loops and transactions with several tokens in or out are listed but not priced.
-2. **Reference pool.** For each token, candidate pools come from CoinGecko's token-pools endpoint, filtered to pools pairing the token with **SOL, USDC or USDT**, deepest first, **excluding every pool the trade itself touched** (their price already contains the trader's own impact).
-   - Why the filter: CoinGecko's automatic "most liquid pool" for SOL resolves to a MONERO/SOL pool reporting $1.6B of reserves. Trusting it would make every number wrong.
+2. **Reference pool.** SOL, USDC and USDT use hand-checked deep pools (Orca, Raydium, Meteora). Every other token gets candidate pools from CoinGecko's token-pools endpoint, filtered to pools pairing it with **SOL, USDC or USDT**, in CoinGecko's volume/liquidity order, always **excluding every pool the trade itself touched** (their price already contains the trader's own impact).
+   - Why: the pool lists for majors are full of fake-token pools reporting billions in reserves (CoinGecko's automatic "most liquid pool" for SOL is a MONERO/SOL pool claiming $1.6B). Ranking by reported reserves would make every number wrong.
+   - Long-tail tokens that trade in only one pool fall back to that pool's last candle *before* the fill: the pre-trade price the trader faced. These are capped at medium confidence.
 3. **Reference price.** The close of that pool's last **1-second** candle that ended **before** the fill's second (no look-ahead). If the pool has no 1-second data within 2 minutes, the last 1-minute candle that ended before the fill. If neither pool has data, the next pool is tried; if none do, the trade is marked "no reference" instead of guessed.
 4. **Cost.** `cost = amountIn × P_in − amountOut × P_out`, both at the reference prices, in USD and as bps of `amountIn × P_in`. It includes LP fees, price impact, routing loss and any MEV around the fill. Negative cost is price improvement and is kept, not clipped.
 
@@ -30,7 +31,8 @@ Worked example (from the test suite, checked against live data): a wallet sold *
 | Case | What happens |
 |---|---|
 | Both reference candles 1s and ≤30s old | **high** confidence, counted |
-| Reference ≤5 min old (or 1m candles) | **medium**, counted |
+| Reference ≤5 min old, 1m candles, or same-pool pre-trade candle | **medium**, counted |
+| Gap above 200 bps measured against a reference older than 30s | **low**, not counted: can't separate slippage from the market moving |
 | Older reference | **low**, shown, **not** in the total |
 | Multi-hop route beating the market by >50 bps | almost always bundled arbitrage: flagged low, not counted |
 | Arbitrage loops / several tokens in or out | listed as complex, not priced |
@@ -38,6 +40,8 @@ Worked example (from the test suite, checked against live data): a wallet sold *
 | No independent pool with data | "no reference", never guessed |
 
 Every row expands to show both reference pools (linked to GeckoTerminal), the candle close time and staleness, every leg, and the Solscan link.
+
+![A fill expanded: reference candles, legs, shortfall](docs/screenshot-detail.png)
 
 ## How CoinGecko API is used
 
@@ -68,6 +72,8 @@ Code: [`src/lib/coingecko.ts`](src/lib/coingecko.ts) (client + oracle), [`src/li
   `h` is a SHA-256 (128-bit prefix) over every counted fill's signature and cost. Only the wallet the receipt is for can stamp it (enforced server-side; the signer is shown on the verify page).
 - **Verification.** `/r/<signature>` reads the memo from chain (raw JSON-RPC, so version-1 transactions work), re-runs the exact same window against CoinGecko, recomputes the digest and shows **Verified ✓** or what differs.
 - **Solana Actions / blinks.** `/actions.json` maps `/r/*` to an Action, so a shared receipt link unfurls as a blink card (generated receipt image, totals) with **Check my wallet** and **Verify this receipt** buttons. The stamp itself is also an Action (`/api/actions/stamp`) returning the unsigned memo transaction.
+
+<img src="docs/blink-card.png" alt="Blink card image" width="320">
 
 ## Run it locally
 

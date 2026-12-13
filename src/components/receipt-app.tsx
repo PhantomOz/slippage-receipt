@@ -148,7 +148,7 @@ export function Receipt({
 }) {
   const progress = start ? Math.round((received / Math.max(1, start.analysed)) * 100) : 0;
   return (
-    <div className="receipt self-start font-mono text-[13px] leading-relaxed text-zinc-900">
+    <div className="receipt w-full min-w-0 self-start font-mono text-[13px] leading-relaxed text-zinc-900">
       <div className="text-center">
         <div className="text-lg font-bold tracking-widest">SLIPPAGE RECEIPT</div>
         <div className="text-zinc-500">{start ? shortAddr(start.wallet) : "…"} · last {start?.days ?? "…"}d</div>
@@ -194,10 +194,10 @@ export function Receipt({
               <div className="mb-1 font-bold">MOST EXPENSIVE FILLS</div>
               {totals.worst.map((w) => (
                 <a key={w.txHash} href={solscanTx(w.txHash)} target="_blank" rel="noreferrer" className="flex justify-between gap-2 hover:underline">
-                  <span className="truncate">
+                  <span className="min-w-0 truncate">
                     {sym(tokens, w.tokenIn)}→{sym(tokens, w.tokenOut)} {w.txHash.slice(0, 6)}
                   </span>
-                  <span>{usd(w.costUsd!)}</span>
+                  <span className="shrink-0">{usd(w.costUsd!)}</span>
                 </a>
               ))}
             </>
@@ -217,7 +217,7 @@ export function Receipt({
 function Row({ k, v }: { k: string; v: string }) {
   return (
     <div className="flex justify-between gap-3">
-      <span className="truncate text-zinc-600">{k}</span>
+      <span className="min-w-0 truncate text-zinc-600" title={k}>{k}</span>
       <span className="shrink-0">{v}</span>
     </div>
   );
