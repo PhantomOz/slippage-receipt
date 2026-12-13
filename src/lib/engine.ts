@@ -123,10 +123,11 @@ export const HIGH_MAX_STALENESS = 30;
 export const MEDIUM_MAX_STALENESS = 300;
 
 export function confidenceOf(
-  refs: { resolution: "1s" | "1m"; stalenessSec: number }[],
+  refs: { resolution: "1s" | "1m"; stalenessSec: number; samePool?: boolean }[],
 ): Confidence {
   const worst = Math.max(...refs.map((r) => r.stalenessSec));
-  if (refs.every((r) => r.resolution === "1s") && worst <= HIGH_MAX_STALENESS) return "high";
+  const independent = refs.every((r) => !r.samePool);
+  if (independent && refs.every((r) => r.resolution === "1s") && worst <= HIGH_MAX_STALENESS) return "high";
   if (worst <= MEDIUM_MAX_STALENESS) return "medium";
   return "low";
 }

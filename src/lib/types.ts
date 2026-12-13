@@ -47,6 +47,12 @@ export interface RefPrice {
   resolution: Resolution;
   /** Seconds between candle close and the trade. */
   stalenessSec: number;
+  /**
+   * True when no independent pool had data and the price comes from the trade's own pool,
+   * from a candle that closed before the fill. Captures the pre-trade price the trader faced,
+   * but cannot see manipulation of that pool earlier in time, so confidence is capped at medium.
+   */
+  samePool?: boolean;
 }
 
 export interface PriceOracle {

@@ -212,6 +212,11 @@ describe("confidenceOf", () => {
     expect(confidenceOf([ref(1), ref(1, { resolution: "1m", stalenessSec: 5 })])).toBe("medium");
     expect(confidenceOf([ref(1), ref(1, { stalenessSec: 301 })])).toBe("low");
   });
+
+  it("caps same-pool (pre-trade) references at medium", () => {
+    expect(confidenceOf([ref(1), ref(1, { samePool: true })])).toBe("medium");
+    expect(confidenceOf([ref(1), ref(1, { samePool: true, stalenessSec: 400 })])).toBe("low");
+  });
 });
 
 describe("summarize", () => {

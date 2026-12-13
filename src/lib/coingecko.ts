@@ -260,32 +260,63 @@ async function candleAtOrBefore(pool: string, token: string, res: Resolution, t:
 
 const SECOND_ACCEPT = 120;
 
+/** Best reference from `pools`, preferring fresh 1s candles. Pools that do not hold `token` are skipped. */
+async function bestFromPools(
+  pools: { address: string; name: string; dex: string }[],
+  token: string,
+  timestamp: number,
+  samePool: boolean,
+): Promise<RefPrice | null> {
+  const t = timestamp - 1; // strictly before the trade's own second
+  let best: RefPrice | null = null;
+  for (const pool of pools) {
+    for (const res of ["1s", "1m"] as const) {
+      let c: Candle | null;
+      try {
+        c = await candleAtOrBefore(pool.address, token, res, t);
+      } catch (e) {
+        if (e instanceof CoinGeckoError && e.status < 500 && e.status !== 429) break; // token not in this pool
+        throw e;
+      }
+      if (!c || !(c[4] > 0)) continue;
+      const close = c[0] + (res === "1s" ? 1 : 60);
+      const ref: RefPrice = {
+        priceUsd: c[4],
+        poolAddress: pool.address,
+        poolName: pool.name,
+        dex: pool.dex,
+        candleClose: close,
+        resolution: res,
+        stalenessSec: Math.max(0, timestamp - close),
+        ...(samePool ? { samePool: true } : {}),
+      };
+      if (res === "1s" && ref.stalenessSec <= SECOND_ACCEPT) return ref;
+      if (!best || ref.stalenessSec < best.stalenessSec) best = ref;
+      if (res === "1m") break;
+    }
+    if (best && best.stalenessSec <= 60) return best;
+  }
+  return best;
+}
+
+/** Freshness beyond which an independent reference loses to the trade's own pre-trade candle. */
+const INDEPENDENT_MAX_STALENESS = 300;
+
 export const coingeckoOracle: PriceOracle = {
   async usdPriceBefore(token, timestamp, excludePools) {
-    const pools = (await referencePools(token)).filter((p) => !excludePools.includes(p.address));
-    const t = timestamp - 1; // strictly before the trade's own second
-    let best: RefPrice | null = null;
+    const independentPools = (await referencePools(token)).filter((p) => !excludePools.includes(p.address)).slice(0, 3);
+    const independent = await bestFromPools(independentPools, token, timestamp, false);
+    if (independent && independent.stalenessSec <= INDEPENDENT_MAX_STALENESS) return independent;
 
-    for (const pool of pools.slice(0, 3)) {
-      for (const res of ["1s", "1m"] as const) {
-        const c = await candleAtOrBefore(pool.address, token, res, t);
-        if (!c || !(c[4] > 0)) continue;
-        const close = c[0] + (res === "1s" ? 1 : 60);
-        const ref: RefPrice = {
-          priceUsd: c[4],
-          poolAddress: pool.address,
-          poolName: pool.name,
-          dex: pool.dex,
-          candleClose: close,
-          resolution: res,
-          stalenessSec: Math.max(0, timestamp - close),
-        };
-        if (res === "1s" && ref.stalenessSec <= SECOND_ACCEPT) return ref;
-        if (!best || ref.stalenessSec < best.stalenessSec) best = ref;
-        if (res === "1m") break;
-      }
-      if (best && best.stalenessSec <= 60) return best;
-    }
-    return best;
+    // Long-tail tokens often trade in a single pool. Fall back to that pool's last candle that
+    // closed before the fill: the pre-trade price the trader actually faced.
+    const own = await bestFromPools(
+      excludePools.map((address) => ({ address, name: "the trade's own pool (pre-trade)", dex: "same pool" })),
+      token,
+      timestamp,
+      true,
+    );
+    if (own && (!independent || own.stalenessSec < independent.stalenessSec)) return own;
+    return independent;
   },
 };
