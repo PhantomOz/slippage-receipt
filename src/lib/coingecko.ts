@@ -1,0 +1,282 @@
+import "server-only";
+import { parseLeg, type RawWalletTrade } from "./engine";
+import type { PriceOracle, RefPrice, Resolution, TradeLeg } from "./types";
+
+const BASE = "https://pro-api.coingecko.com/api/v3";
+const NETWORK = "solana";
+
+export const SOL = "So11111111111111111111111111111111111111112";
+export const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+export const USDT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
+/** A reference pool must pair the token with one of these, so its USD price rests on deep markets. */
+const TRUSTED_QUOTES = new Set([SOL, USDC, USDT]);
+
+function apiKey(): string {
+  const k = process.env.COINGECKO_PRO_API_KEY;
+  if (!k) throw new Error("COINGECKO_PRO_API_KEY is not set");
+  return k;
+}
+
+// ---- request plumbing: concurrency cap + retry on 429/5xx ------------------------------
+
+const MAX_CONCURRENT = 8;
+let active = 0;
+const waiting: (() => void)[] = [];
+
+async function withSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (active >= MAX_CONCURRENT) await new Promise<void>((r) => waiting.push(r));
+  active++;
+  try {
+    return await fn();
+  } finally {
+    active--;
+    waiting.shift()?.();
+  }
+}
+
+export class CoinGeckoError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+let callCount = 0;
+export function callsMade(): number {
+  return callCount;
+}
+
+export async function cg<T>(path: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
+  const url = new URL(BASE + path);
+  for (const [k, v] of Object.entries(params)) if (v !== undefined) url.searchParams.set(k, String(v));
+  for (let attempt = 0; ; attempt++) {
+    const res = await withSlot(() => {
+      callCount++;
+      return fetch(url, { headers: { "x-cg-pro-api-key": apiKey(), accept: "application/json" }, cache: "no-store" });
+    });
+    if (res.ok) return (await res.json()) as T;
+    if ((res.status === 429 || res.status >= 500) && attempt < 3) {
+      await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
+      continue;
+    }
+    const body = await res.text().catch(() => "");
+    throw new CoinGeckoError(res.status, `CoinGecko ${res.status} on ${path}: ${body.slice(0, 200)}`);
+  }
+}
+
+// ---- wallet trades ---------------------------------------------------------------------
+
+interface WalletTradesResponse {
+  data: RawWalletTrade[];
+  meta: { next_cursor: string | null };
+}
+
+const DAY = 86_400;
+
+/** All legs in the last `days` days (max 30, one API window), newest first, capped at `maxLegs`. */
+export async function fetchWalletLegs(wallet: string, days: number, maxLegs = 1500): Promise<{ legs: TradeLeg[]; truncated: boolean }> {
+  const to = Math.floor(Date.now() / 1000);
+  const from = to - Math.min(days, 30) * DAY;
+  const legs: TradeLeg[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await cg<WalletTradesResponse>(`/onchain/networks/${NETWORK}/wallets/${wallet}/trades`, {
+      from: isoMinute(from),
+      to: isoMinute(to),
+      per_page: 300,
+      cursor,
+    });
+    legs.push(...page.data.map(parseLeg));
+    cursor = page.meta.next_cursor ?? undefined;
+  } while (cursor && legs.length < maxLegs);
+  return { legs: legs.slice(0, maxLegs), truncated: Boolean(cursor) || legs.length > maxLegs };
+}
+
+function isoMinute(unix: number): string {
+  return new Date(unix * 1000).toISOString().slice(0, 16);
+}
+
+// ---- token metadata --------------------------------------------------------------------
+
+export interface TokenMeta {
+  address: string;
+  symbol: string;
+  name: string;
+  imageUrl?: string;
+  decimals?: number;
+}
+
+interface MultiTokenResponse {
+  data: { attributes: { address: string; symbol: string; name: string; image_url?: string | null; decimals?: number } }[];
+}
+
+const tokenCache = new Map<string, TokenMeta>();
+
+export async function tokenMeta(addresses: string[]): Promise<Map<string, TokenMeta>> {
+  const missing = [...new Set(addresses)].filter((a) => !tokenCache.has(a));
+  for (let i = 0; i < missing.length; i += 30) {
+    const chunk = missing.slice(i, i + 30);
+    try {
+      const res = await cg<MultiTokenResponse>(`/onchain/networks/${NETWORK}/tokens/multi/${chunk.join(",")}`);
+      for (const t of res.data) {
+        const a = t.attributes;
+        tokenCache.set(a.address, {
+          address: a.address,
+          symbol: a.symbol,
+          name: a.name,
+          imageUrl: a.image_url && a.image_url !== "missing.png" ? a.image_url : undefined,
+          decimals: a.decimals,
+        });
+      }
+    } catch {
+      // metadata is cosmetic; fall back to shortened addresses below
+    }
+  }
+  const out = new Map<string, TokenMeta>();
+  for (const a of addresses) {
+    out.set(a, tokenCache.get(a) ?? { address: a, symbol: `${a.slice(0, 4)}…${a.slice(-4)}`, name: a });
+  }
+  return out;
+}
+
+// ---- reference pools -------------------------------------------------------------------
+
+export interface RefPool {
+  address: string;
+  name: string;
+  dex: string;
+  reserveUsd: number;
+}
+
+interface PoolsResponse {
+  data: {
+    attributes: { address: string; name: string; reserve_in_usd: string | null };
+    relationships: {
+      base_token: { data: { id: string } };
+      quote_token: { data: { id: string } };
+      dex: { data: { id: string } };
+    };
+  }[];
+}
+
+/** "solana_<address>" -> "<address>" */
+function idToAddress(id: string): string {
+  return id.slice(id.indexOf("_") + 1);
+}
+
+const poolCache = new Map<string, Promise<RefPool[]>>();
+
+/**
+ * Candidate reference pools for `token`: pools that pair it with SOL, USDC or USDT,
+ * deepest first. This deliberately ignores CoinGecko's automatic "top pool", which for SOL
+ * resolves to a MONERO/SOL pool reporting $1.6B of reserves.
+ */
+export function referencePools(token: string): Promise<RefPool[]> {
+  let p = poolCache.get(token);
+  if (!p) {
+    p = (async () => {
+      const res = await cg<PoolsResponse>(`/onchain/networks/${NETWORK}/tokens/${token}/pools`, { page: 1 });
+      return res.data
+        .filter((d) => {
+          const base = idToAddress(d.relationships.base_token.data.id);
+          const quote = idToAddress(d.relationships.quote_token.data.id);
+          const other = base === token ? quote : base;
+          return other !== token && TRUSTED_QUOTES.has(other);
+        })
+        .map((d) => ({
+          address: d.attributes.address,
+          name: d.attributes.name,
+          dex: d.relationships.dex.data.id,
+          reserveUsd: Number(d.attributes.reserve_in_usd ?? 0),
+        }))
+        .sort((a, b) => b.reserveUsd - a.reserveUsd)
+        .slice(0, 5);
+    })().catch((e) => {
+      poolCache.delete(token);
+      throw e;
+    });
+    poolCache.set(token, p);
+  }
+  return p;
+}
+
+// ---- candles ---------------------------------------------------------------------------
+
+type Candle = [ts: number, o: number, h: number, l: number, c: number, v: number];
+
+interface OhlcvResponse {
+  data: { attributes: { ohlcv_list: Candle[] } };
+}
+
+interface Series {
+  /** Query upper bound (inclusive): every non-empty candle in [oldest, before] is present. */
+  before: number;
+  oldest: number;
+  candles: Candle[]; // newest first
+}
+
+const seriesCache = new Map<string, Series[]>();
+const SECOND_BATCH = 300;
+const MINUTE_BATCH = 300;
+
+/**
+ * Latest candle that closed at or before `t`, for `token` priced in USD in `pool`.
+ * Results are fetched in batches and reused for later lookups in the covered range.
+ */
+async function candleAtOrBefore(pool: string, token: string, res: Resolution, t: number): Promise<Candle | null> {
+  const key = `${pool}|${token}|${res}`;
+  const step = res === "1s" ? 1 : 60;
+  // candle start must satisfy start + step <= t + 1, i.e. it closed before the trade second
+  const lastStart = Math.floor((t + 1 - step) / step) * step;
+
+  for (const s of seriesCache.get(key) ?? []) {
+    if (s.before >= lastStart && s.oldest <= lastStart) {
+      return s.candles.find((c) => c[0] <= lastStart) ?? null;
+    }
+  }
+  const r = await cg<OhlcvResponse>(`/onchain/networks/${NETWORK}/pools/${pool}/ohlcv/${res === "1s" ? "second" : "minute"}`, {
+    aggregate: 1,
+    before_timestamp: lastStart,
+    limit: res === "1s" ? SECOND_BATCH : MINUTE_BATCH,
+    currency: "usd",
+    token,
+  });
+  const candles = [...r.data.attributes.ohlcv_list].sort((a, b) => b[0] - a[0]).filter((c) => c[0] <= lastStart);
+  if (candles.length) {
+    const list = seriesCache.get(key) ?? [];
+    list.push({ before: lastStart, oldest: candles[candles.length - 1][0], candles });
+    seriesCache.set(key, list);
+  }
+  return candles[0] ?? null;
+}
+
+const SECOND_ACCEPT = 120;
+
+export const coingeckoOracle: PriceOracle = {
+  async usdPriceBefore(token, timestamp, excludePools) {
+    const pools = (await referencePools(token)).filter((p) => !excludePools.includes(p.address));
+    const t = timestamp - 1; // strictly before the trade's own second
+    let best: RefPrice | null = null;
+
+    for (const pool of pools.slice(0, 3)) {
+      for (const res of ["1s", "1m"] as const) {
+        const c = await candleAtOrBefore(pool.address, token, res, t);
+        if (!c || !(c[4] > 0)) continue;
+        const close = c[0] + (res === "1s" ? 1 : 60);
+        const ref: RefPrice = {
+          priceUsd: c[4],
+          poolAddress: pool.address,
+          poolName: pool.name,
+          dex: pool.dex,
+          candleClose: close,
+          resolution: res,
+          stalenessSec: Math.max(0, timestamp - close),
+        };
+        if (res === "1s" && ref.stalenessSec <= SECOND_ACCEPT) return ref;
+        if (!best || ref.stalenessSec < best.stalenessSec) best = ref;
+        if (res === "1m") break;
+      }
+      if (best && best.stalenessSec <= 60) return best;
+    }
+    return best;
+  },
+};
