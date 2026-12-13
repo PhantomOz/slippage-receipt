@@ -6,7 +6,8 @@ Paste a wallet (or connect one) and Slippage Receipt prices every swap against a
 
 Built for the Long Tail hackathon, Trading & Financial Markets track (CoinGecko × Superteam). The track's question: *are the numbers right, and is the risk handled?* The whole design is about that.
 
-- Live app: _deploy URL_
+- Live app: https://slippage-receipt.vercel.app
+- Try it: https://slippage-receipt.vercel.app/?wallet=z4aZwWzMYMEDG3Dc24j8CJnomKXct5VEwyzqBX7x9qX&days=7
 - Demo video (3 min): _link_
 
 ![Receipt and priced fills](docs/screenshot-receipt.png)
