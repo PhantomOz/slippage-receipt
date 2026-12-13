@@ -172,6 +172,13 @@ export async function measureSwap(swap: Swap, oracle: PriceOracle): Promise<Meas
     costBps,
     confidence: confidenceOf([refIn, refOut]),
   };
+  // With a stale reference, a large gap is more likely the market moving than slippage.
+  const stalest = Math.max(refIn.stalenessSec, refOut.stalenessSec);
+  if (stalest > HIGH_MAX_STALENESS && Math.abs(costBps) > VOLATILE_GAP_BPS) {
+    measured.confidence = "low";
+    measured.note = `reference is ${stalest}s old and the gap is ${Math.abs(costBps).toFixed(0)} bps: can't separate slippage from price movement`;
+    return measured;
+  }
   // A route that beats the market by this much is almost always an arbitrage leg bundled into
   // the trade, not execution quality. Keep it visible but out of the totals.
   if (swap.shape === "multi-hop" && costBps < -ARB_IMPROVEMENT_BPS) {
@@ -182,6 +189,7 @@ export async function measureSwap(swap: Swap, oracle: PriceOracle): Promise<Meas
 }
 
 export const ARB_IMPROVEMENT_BPS = 50;
+export const VOLATILE_GAP_BPS = 200;
 
 /** Totals count only measured swaps with high or medium confidence. */
 export function summarize(swaps: MeasuredSwap[], worstN = 5): ReportTotals {

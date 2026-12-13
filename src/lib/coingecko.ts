@@ -174,12 +174,35 @@ function idToAddress(id: string): string {
 
 const poolCache = new Map<string, Promise<RefPool[]>>();
 
+const SOL_USDC: RefPool[] = [
+  { address: "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE", name: "SOL / USDC", dex: "orca", reserveUsd: 0 },
+  { address: "3ucNos4NbumPLZNWztqGHNFFgkHeRMBQAVemeeomsUxv", name: "SOL / USDC", dex: "raydium-clmm", reserveUsd: 0 },
+  { address: "5rCf1DM8LjKTw4YqhnoLcngyZYeNnQqztScTogYHAS6", name: "SOL / USDC", dex: "meteora", reserveUsd: 0 },
+];
+const USDC_USDT: RefPool[] = [
+  { address: "BZtgQEyS6eXUXicYPHecYQ7PybqodXQMvkjUbP4R8mUU", name: "USDC / USDT 0.01%", dex: "raydium-clmm", reserveUsd: 0 },
+  { address: "23XoPQqGw9WMsLoqTu8HMzJLD6RnXsufbKyWPLJywsCT", name: "USDT / USDC", dex: "byreal", reserveUsd: 0 },
+  { address: "32D4zRxNc1EssbJieVHfPhZM3rH6CzfUPrWUuWxD9prG", name: "USDC / USDT", dex: "meteora", reserveUsd: 0 },
+  { address: "FpPP9PDMPSTEwpX1ykS5QEkA5MSrEuWzV55hoWG3pKoN", name: "USDT / USDC", dex: "zerofi", reserveUsd: 0 },
+];
 /**
- * Candidate reference pools for `token`: pools that pair it with SOL, USDC or USDT,
- * deepest first. This deliberately ignores CoinGecko's automatic "top pool", which for SOL
- * resolves to a MONERO/SOL pool reporting $1.6B of reserves.
+ * Hand-checked deep pools for the majors. CoinGecko's top-pools list for USDC is crowded with
+ * fake-token pools reporting billions in reserves, so the majors never rely on it.
+ */
+const CURATED: Record<string, RefPool[]> = {
+  [SOL]: SOL_USDC,
+  [USDC]: [...SOL_USDC, ...USDC_USDT],
+  [USDT]: USDC_USDT,
+};
+
+/**
+ * Candidate reference pools for `token`: curated pools for the majors; otherwise pools that pair
+ * the token with SOL, USDC or USDT, in CoinGecko's volume+liquidity order. Reported reserves are
+ * not trusted for ranking: fake-token pools inflate them (CoinGecko's automatic top pool for SOL is
+ * a MONERO/SOL pool reporting $1.6B).
  */
 export function referencePools(token: string): Promise<RefPool[]> {
+  if (CURATED[token]) return Promise.resolve(CURATED[token]);
   let p = poolCache.get(token);
   if (!p) {
     p = (async () => {
@@ -197,7 +220,6 @@ export function referencePools(token: string): Promise<RefPool[]> {
           dex: d.relationships.dex.data.id,
           reserveUsd: Number(d.attributes.reserve_in_usd ?? 0),
         }))
-        .sort((a, b) => b.reserveUsd - a.reserveUsd)
         .slice(0, 5);
     })().catch((e) => {
       poolCache.delete(token);

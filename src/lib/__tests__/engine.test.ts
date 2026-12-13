@@ -186,6 +186,17 @@ describe("measureSwap", () => {
     expect(m.note).toMatch(/arbitrage/);
   });
 
+  it("does not count a big gap measured against a stale reference", async () => {
+    const s = foldTransaction([leg({ fromAmount: 22, toAmount: 1000 })]);
+    const stale = await measureSwap(s, fixedOracle({ [SOL]: ref(100), [USDC]: ref(1.2, { resolution: "1m", stalenessSec: 99 }) }));
+    expect(stale.costBps).toBeGreaterThan(4000);
+    expect(stale.confidence).toBe("low");
+    expect(stale.note).toMatch(/price movement/);
+    // the same gap against fresh 1s references is real slippage and stays counted
+    const fresh = await measureSwap(s, fixedOracle({ [SOL]: ref(100), [USDC]: ref(1.2, { stalenessSec: 2 }) }));
+    expect(fresh.confidence).toBe("high");
+  });
+
   it("refuses to guess when a reference is missing", async () => {
     const m = await measureSwap(orca, fixedOracle({ [SOL]: ref(80), [USDC]: null }));
     expect(m.status).toBe("no-reference");
