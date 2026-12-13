@@ -85,6 +85,14 @@ describe("foldTransaction", () => {
     expect(s.dexes).toEqual(["orca", "raydium"]);
   });
 
+  it("orders legs along the route even when the API lists them backwards", () => {
+    const s = foldTransaction([
+      leg({ fromToken: SOL, toToken: USDC, fromAmount: 0.25, toAmount: 20, poolAddress: "p2" }),
+      leg({ fromToken: BONK, toToken: SOL, fromAmount: 1e6, toAmount: 0.25, poolAddress: "p1" }),
+    ]);
+    expect(s.legs.map((l) => l.poolAddress)).toEqual(["p1", "p2"]);
+  });
+
   it("sums a split route (same pair, two pools)", () => {
     const s = foldTransaction([
       leg({ fromAmount: 1, toAmount: 80, poolAddress: "p1" }),
@@ -165,6 +173,17 @@ describe("measureSwap", () => {
     // received 100 USDC worth $99 for $100 of SOL
     expect(m.costUsd).toBeCloseTo(1, 9);
     expect(m.expectedOut).toBeCloseTo(100 / 0.99, 9);
+  });
+
+  it("flags a multi-hop that beats the market by >50 bps as likely arbitrage", async () => {
+    const s = foldTransaction([
+      leg({ fromToken: BONK, toToken: SOL, fromAmount: 1, toAmount: 0.01, poolAddress: "p1" }),
+      leg({ fromToken: SOL, toToken: USDC, fromAmount: 0.01, toAmount: 1.02, poolAddress: "p2" }),
+    ]);
+    const m = await measureSwap(s, fixedOracle({ [BONK]: ref(1), [USDC]: ref(1) }));
+    expect(m.costBps).toBeCloseTo(-200, 6);
+    expect(m.confidence).toBe("low");
+    expect(m.note).toMatch(/arbitrage/);
   });
 
   it("refuses to guess when a reference is missing", async () => {

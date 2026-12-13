@@ -77,6 +77,7 @@ export function foldTransaction(legs: TradeLeg[]): Swap {
   if (spent.length === 1 && received.length === 1) {
     return {
       ...base,
+      legs: routeOrder(sorted, spent[0][0]),
       shape: sorted.length === 1 ? "single" : "multi-hop",
       tokenIn: spent[0][0],
       amountIn: -spent[0][1],
@@ -90,6 +91,21 @@ export function foldTransaction(legs: TradeLeg[]): Swap {
   else if (spent.length === 0 && received.length === 0) complexReason = "legs net to zero";
   else complexReason = `${spent.length} tokens in, ${received.length} tokens out`;
   return { ...base, complexReason };
+}
+
+/** Order legs along the route starting from the input token (legs in one tx share a block). */
+function routeOrder(legs: TradeLeg[], tokenIn: string): TradeLeg[] {
+  const left = [...legs];
+  const out: TradeLeg[] = [];
+  let frontier = new Set([tokenIn]);
+  while (left.length) {
+    const next = left.filter((l) => frontier.has(l.fromToken));
+    if (!next.length) break;
+    out.push(...next);
+    for (const l of next) left.splice(left.indexOf(l), 1);
+    frontier = new Set(next.map((l) => l.toToken));
+  }
+  return [...out, ...left];
 }
 
 export function groupSwaps(legs: TradeLeg[]): Swap[] {
@@ -142,7 +158,8 @@ export async function measureSwap(swap: Swap, oracle: PriceOracle): Promise<Meas
   const valueInUsd = swap.amountIn! * refIn.priceUsd;
   const valueOutUsd = swap.amountOut! * refOut.priceUsd;
   const costUsd = valueInUsd - valueOutUsd;
-  return {
+  const costBps = valueInUsd > 0 ? (costUsd / valueInUsd) * 1e4 : 0;
+  const measured: MeasuredSwap = {
     ...swap,
     status: "measured",
     refIn,
@@ -151,10 +168,19 @@ export async function measureSwap(swap: Swap, oracle: PriceOracle): Promise<Meas
     valueOutUsd,
     expectedOut: valueInUsd / refOut.priceUsd,
     costUsd,
-    costBps: valueInUsd > 0 ? (costUsd / valueInUsd) * 1e4 : 0,
+    costBps,
     confidence: confidenceOf([refIn, refOut]),
   };
+  // A route that beats the market by this much is almost always an arbitrage leg bundled into
+  // the trade, not execution quality. Keep it visible but out of the totals.
+  if (swap.shape === "multi-hop" && costBps < -ARB_IMPROVEMENT_BPS) {
+    measured.confidence = "low";
+    measured.note = `beats market by ${(-costBps).toFixed(0)} bps on a multi-hop route: likely bundled arbitrage`;
+  }
+  return measured;
 }
+
+export const ARB_IMPROVEMENT_BPS = 50;
 
 /** Totals count only measured swaps with high or medium confidence. */
 export function summarize(swaps: MeasuredSwap[], worstN = 5): ReportTotals {
