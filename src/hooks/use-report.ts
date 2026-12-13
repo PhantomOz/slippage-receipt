@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { summarize } from "@/lib/engine";
 import type { ReportEvent } from "@/lib/report-events";
+import type { MevCheck } from "@/lib/sandwich";
 import type { MeasuredSwap } from "@/lib/types";
 
 export type StartInfo = Extract<ReportEvent, { type: "start" }>;
@@ -14,6 +15,7 @@ export function useReport() {
   const [error, setError] = useState<string>();
   const [start, setStart] = useState<StartInfo>();
   const [swaps, setSwaps] = useState<MeasuredSwap[]>([]);
+  const [mev, setMev] = useState<Record<string, MevCheck>>({});
   const [doneInfo, setDoneInfo] = useState<{ apiCalls: number; ms: number }>();
   const abortRef = useRef<AbortController | null>(null);
 
@@ -25,6 +27,7 @@ export function useReport() {
     setError(undefined);
     setStart(undefined);
     setSwaps([]);
+    setMev({});
     setDoneInfo(undefined);
 
     const qs = new URLSearchParams({ wallet, days: String(days) });
@@ -51,6 +54,9 @@ export function useReport() {
             setStart(e);
             setPhase("streaming");
           } else if (e.type === "swap") batch.push(e.swap);
+          else if (e.type === "mev-pending")
+            setMev((prev) => ({ ...prev, ...Object.fromEntries(e.txHashes.map((h) => [h, { txHash: h, verdict: "unknown", note: "checking…" } as MevCheck])) }));
+          else if (e.type === "mev") setMev((prev) => ({ ...prev, [e.check.txHash]: e.check }));
           else if (e.type === "done") {
             setDoneInfo(e);
             setPhase("done");
@@ -69,5 +75,5 @@ export function useReport() {
   const sorted = useMemo(() => [...swaps].sort((a, b) => b.timestamp - a.timestamp), [swaps]);
   const totals = useMemo(() => summarize(swaps), [swaps]);
 
-  return { phase, error, start, swaps, sorted, totals, tokens, doneInfo, run };
+  return { phase, error, start, swaps, sorted, totals, tokens, doneInfo, mev, run };
 }

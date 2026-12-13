@@ -1,8 +1,16 @@
 # Slippage Receipt
 
-**What did your Solana swaps really cost?**
+**What did your Solana swaps really cost, and what will the next one cost?**
 
-Paste a wallet (or connect one) and Slippage Receipt prices every swap against an independent market price taken **one second before the fill landed**. You get a receipt: the hidden cost in dollars and basis points, which venues and routes cost you most, and your most expensive fills, each traceable to the transaction and the candle behind it. You can then **stamp the receipt on Solana** and share a link anyone can re-verify.
+Your bank statement shows fees. Your swap history doesn't. Every Solana swap loses something between the market price and what you actually get: LP fees, price impact, bad routing, sandwich bots, a slippage setting left at 5%. Each loss is small, nobody shows it, and it adds up.
+
+Slippage Receipt does three things:
+
+1. **Receipt (past trades).** Paste a wallet and every swap is priced against an independent market price taken **one second before the fill landed**. You get the hidden cost in dollars and basis points, by venue, with your most expensive fills, each traceable to the transaction and the candle behind it.
+2. **Why, and what to change.** The most expensive fills are checked on-chain for **sandwich attacks**, and the receipt ends with plain-English advice: which trade dominated your cost and why, which venue is cheaper for the same pair, when to split orders.
+3. **Prediction (next trade).** Enter a swap before you make it: Jupiter's live route is quoted at ¼, ½, 1× and 2× your size and priced against CoinGecko's market price. You get the expected all-in cost, whether splitting helps, and a safe slippage setting with what a loose one would expose you to.
+
+You can also **stamp a receipt on Solana** and share a link anyone can re-verify.
 
 Built for the Long Tail hackathon, Trading & Financial Markets track (CoinGecko × Superteam). The track's question: *are the numbers right, and is the risk handled?* The whole design is about that.
 
@@ -40,9 +48,27 @@ Worked example (from the test suite, checked against live data): a wallet sold *
 | Largest leg under $1 | skipped as dust (bot noise distorts bps) |
 | No independent pool with data | "no reference", never guessed |
 
+### Sandwich check
+
+For the 8 most expensive counted fills (≥25 bps), the app fetches the fill's block from Solana RPC and lists every successful transaction that wrote to the same pool. A wallet that traded the pool both within 3 pool-transactions before and after the fill is a candidate. Shape alone isn't proof (market makers update quotes this way), so both of its transactions are fetched and the token flows confirmed: it must have **bought the token the victim bought** just before, then **sold at least half of it back** just after.
+
+Tested on a real mainnet sandwich (slot 481067856, in the test suite): `E8gWE67W…` bought 414,988 tokens for 0.883 SOL, the victim bought 276,680 for 0.593 SOL at the worse price, and `E8gWE67W…` sold 386,078 for 0.807 SOL. "Clean" means no same-block sandwich was found, not a guarantee: bots that split the legs across wallets or blocks aren't caught. The bot's own profit isn't shown, because bots keep inventory and pay validator tips, so any per-trade P&L figure would be a guess.
+
 Every row expands to show both reference pools (linked to GeckoTerminal), the candle close time and staleness, every leg, and the Solscan link.
 
 ![A fill expanded: reference candles, legs, shortfall](docs/screenshot-detail.png)
+
+## Predicting the next trade
+
+`/check` takes a pair and an amount (SOL, USDC, USDT or any mint). It requests Jupiter quotes at 0.25×, 0.5×, 1× and 2× the size and prices each against the **same CoinGecko reference as the receipts** (last candle before now, curated or independent pools), so prediction and receipt use one yardstick.
+
+- **Expected cost** = value sent − value received, at market, all-in.
+- **Split advice** when half the size costs ≥20 bps less per unit.
+- **Suggested slippage**: 0.3% floor for SOL/USDC/USDT pairs, 1% for others, plus half the quoted impact, capped at 5%. The page also shows the most a sandwich bot could take at 5% tolerance vs the suggested one.
+
+Every past fill has a **"What would this trade cost now?"** link that opens the same trade in `/check`. For example, the 9.886 SOL → Punch buy that cost 5.5% on pumpswap was quoted at 1.3–2.6% through Jupiter a few minutes later, and about half that per unit at half the size.
+
+![Prediction](docs/screenshot-check.png)
 
 ## How CoinGecko API is used
 
@@ -72,6 +98,7 @@ Code: [`src/lib/coingecko.ts`](src/lib/coingecko.ts) (client + oracle), [`src/li
 
   `h` is a SHA-256 (128-bit prefix) over every counted fill's signature and cost. Only the wallet the receipt is for can stamp it (enforced server-side; the signer is shown on the verify page).
 - **Verification.** `/r/<signature>` reads the memo from chain (raw JSON-RPC, so version-1 transactions work), re-runs the exact same window against CoinGecko, recomputes the digest and shows **Verified ✓** or what differs.
+- **MEV check.** `getBlock` (account-level detail, version-1 transactions included) and `getTransaction` (pre/post token balances) to find and confirm sandwiches around your fills.
 - **Solana Actions / blinks.** `/actions.json` maps `/r/*` to an Action, so a shared receipt link unfurls as a blink card (generated receipt image, totals) with **Check my wallet** and **Verify this receipt** buttons. The stamp itself is also an Action (`/api/actions/stamp`) returning the unsigned memo transaction.
 
 <img src="docs/blink-card.png" alt="Blink card image" width="320">
@@ -92,6 +119,7 @@ pnpm dev                        # http://localhost:3000
 | `COINGECKO_PRO_API_KEY` | yes | CoinGecko Pro API key (server-side only) |
 | `SOLANA_RPC_URL` | no | RPC for building and reading stamp transactions (default: public mainnet) |
 | `NEXT_PUBLIC_SOLANA_RPC` | no | RPC for the wallet adapter in the browser |
+| `JUPITER_QUOTE_URL` | no | Jupiter quote endpoint (default: `lite-api.jup.ag`, falling back to `api.jup.ag`) |
 
 Checks:
 
@@ -106,10 +134,16 @@ pnpm repro <wallet> [days]                  # runs a fixed window twice; digests
 ```
 src/lib/engine.ts        grouping legs into swaps, pricing, confidence, totals (pure, tested)
 src/lib/coingecko.ts     CoinGecko client, reference-pool selection, candle lookup
+src/lib/sandwich.ts      sandwich detection over block + transaction data (pure, tested on a real sandwich)
+src/lib/advice.ts        plain-English advice from a receipt (pure, tested)
+src/lib/predict.ts       pre-trade cost, split and slippage maths (pure, tested on real quotes)
+src/lib/mev.ts           Solana RPC: block + transaction fetch for the MEV check
 src/lib/stamp.ts         memo format + receipt digest (pure, tested)
 src/lib/solana.ts        memo transaction builder, on-chain stamp reader
 src/app/api/report       streaming NDJSON report
 src/app/api/actions      Solana Actions (stamp, receipt blink)
+src/app/api/predict      pre-trade prediction (Jupiter quotes × CoinGecko prices)
+src/app/check            prediction page
 src/app/r/[sig]          verify page for stamped receipts
 ```
 

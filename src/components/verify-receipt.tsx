@@ -21,7 +21,7 @@ export function VerifyReceipt({ params }: { params: Promise<{ sig: string }> }) 
   const [stamp, setStamp] = useState<StampRecord>();
   const [loadError, setLoadError] = useState<string>();
   const [verdict, setVerdict] = useState<Verdict>({ kind: "pending" });
-  const { phase, error, start, swaps, sorted, totals, tokens, doneInfo, run } = useReport();
+  const { phase, error, start, swaps, sorted, totals, tokens, doneInfo, mev, run } = useReport();
 
   useEffect(() => {
     let cancelled = false;
@@ -100,8 +100,8 @@ export function VerifyReceipt({ params }: { params: Promise<{ sig: string }> }) 
 
       {phase !== "idle" && phase !== "error" && (
         <section className="mt-10 grid gap-8 lg:grid-cols-[minmax(0,380px)_1fr]">
-          <Receipt start={start} totals={totals} received={swaps.length} phase={phase} tokens={tokens} doneInfo={doneInfo} />
-          <TradeList swaps={sorted} tokens={tokens} />
+          <Receipt start={start} totals={totals} received={swaps.length} phase={phase} tokens={tokens} doneInfo={doneInfo} mev={mev} />
+          <TradeList swaps={sorted} tokens={tokens} mev={mev} />
         </section>
       )}
       <Methodology />

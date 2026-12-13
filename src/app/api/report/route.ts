@@ -1,7 +1,9 @@
 import type { NextRequest } from "next/server";
 import { callsMade, coingeckoOracle, CoinGeckoError, currentMinute, fetchWalletLegs, tokenMeta } from "@/lib/coingecko";
 import { groupSwaps, measureSwap } from "@/lib/engine";
+import { checkSandwich } from "@/lib/mev";
 import type { ReportEvent } from "@/lib/report-events";
+import type { MeasuredSwap } from "@/lib/types";
 
 export const maxDuration = 300;
 
@@ -10,6 +12,10 @@ const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const MIN_LEG_USD = 1;
 const MAX_SWAPS = 150;
 const WORKERS = 6;
+/** Sandwich checks: only fills that cost at least this much, the most expensive first. */
+const MEV_MIN_BPS = 25;
+const MEV_MAX_CHECKS = 8;
+const MEV_WORKERS = 2;
 
 export async function GET(request: NextRequest) {
   const wallet = request.nextUrl.searchParams.get("wallet")?.trim() ?? "";
@@ -52,18 +58,36 @@ export async function GET(request: NextRequest) {
           tokens: [...tokens.values()],
         });
 
+        const measured: MeasuredSwap[] = [];
         let next = 0;
         const worker = async () => {
           while (next < swaps.length) {
             const swap = swaps[next++];
+            let m: MeasuredSwap;
             try {
-              send({ type: "swap", swap: await measureSwap(swap, coingeckoOracle) });
+              m = await measureSwap(swap, coingeckoOracle);
             } catch (e) {
-              send({ type: "swap", swap: { ...swap, status: "no-reference", note: `lookup failed: ${(e as Error).message.slice(0, 120)}` } });
+              m = { ...swap, status: "no-reference", note: `lookup failed: ${(e as Error).message.slice(0, 120)}` };
             }
+            measured.push(m);
+            send({ type: "swap", swap: m });
           }
         };
         await Promise.all(Array.from({ length: WORKERS }, worker));
+
+        // Was the money lost to a bot? Check the most expensive fills for same-block sandwiches.
+        const suspects = measured
+          .filter((m) => m.status === "measured" && m.confidence !== "low" && (m.costBps ?? 0) >= MEV_MIN_BPS)
+          .sort((a, b) => (b.costUsd ?? 0) - (a.costUsd ?? 0))
+          .slice(0, MEV_MAX_CHECKS);
+        if (suspects.length) {
+          send({ type: "mev-pending", txHashes: suspects.map((s) => s.txHash) });
+          let k = 0;
+          const mevWorker = async () => {
+            while (k < suspects.length) send({ type: "mev", check: await checkSandwich(suspects[k++]) });
+          };
+          await Promise.all(Array.from({ length: MEV_WORKERS }, mevWorker));
+        }
         send({ type: "done", apiCalls: callsMade() - callsAtStart, ms: Date.now() - started });
       } catch (e) {
         const msg = e instanceof CoinGeckoError ? `CoinGecko returned ${e.status}` : (e as Error).message;

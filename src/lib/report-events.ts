@@ -1,3 +1,4 @@
+import type { MevCheck } from "./sandwich";
 import type { MeasuredSwap } from "./types";
 
 export interface TokenInfo {
@@ -23,5 +24,8 @@ export type ReportEvent =
       tokens: TokenInfo[];
     }
   | { type: "swap"; swap: MeasuredSwap }
+  /** Fills about to be checked for sandwiches (the most expensive ones). */
+  | { type: "mev-pending"; txHashes: string[] }
+  | { type: "mev"; check: MevCheck }
   | { type: "done"; apiCalls: number; ms: number }
   | { type: "error"; message: string };
