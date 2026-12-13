@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { callsMade, coingeckoOracle, CoinGeckoError, fetchWalletLegs, tokenMeta } from "@/lib/coingecko";
+import { callsMade, coingeckoOracle, CoinGeckoError, currentMinute, fetchWalletLegs, tokenMeta } from "@/lib/coingecko";
 import { groupSwaps, measureSwap } from "@/lib/engine";
 import type { ReportEvent } from "@/lib/report-events";
 
@@ -17,6 +17,13 @@ export async function GET(request: NextRequest) {
   if (!SOLANA_ADDRESS.test(wallet)) {
     return Response.json({ error: "Not a Solana address" }, { status: 400 });
   }
+  // A fixed window end makes the report reproducible (used to verify stamped receipts).
+  const toParam = Number(request.nextUrl.searchParams.get("to"));
+  const now = currentMinute();
+  if (toParam && (toParam % 60 !== 0 || toParam > now)) {
+    return Response.json({ error: "`to` must be a past unix minute" }, { status: 400 });
+  }
+  const to = toParam || now;
 
   const started = Date.now();
   const callsAtStart = callsMade();
@@ -26,7 +33,7 @@ export async function GET(request: NextRequest) {
     async start(controller) {
       const send = (e: ReportEvent) => controller.enqueue(encoder.encode(JSON.stringify(e) + "\n"));
       try {
-        const { legs, truncated } = await fetchWalletLegs(wallet, days);
+        const { legs, truncated } = await fetchWalletLegs(wallet, days, to);
         const all = groupSwaps(legs);
         const sized = all.filter((s) => s.legs.some((l) => l.volumeUsd >= MIN_LEG_USD));
         const swaps = sized.slice(0, MAX_SWAPS);
@@ -36,6 +43,7 @@ export async function GET(request: NextRequest) {
           type: "start",
           wallet,
           days,
+          to,
           legs: legs.length,
           transactions: all.length,
           dustSkipped: all.length - sized.length,

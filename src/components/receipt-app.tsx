@@ -2,14 +2,13 @@
 
 import { useWallet } from "@solana/wallet-adapter-react";
 import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { summarize } from "@/lib/engine";
+import { useCallback, useEffect, useState } from "react";
+import { StampButton } from "@/components/stamp-button";
+import { useReport, type Phase, type StartInfo } from "@/hooks/use-report";
+import type { summarize } from "@/lib/engine";
 import { amount, bps, geckoPool, shortAddr, solscanTx, time, usd } from "@/lib/format";
-import type { ReportEvent, TokenInfo } from "@/lib/report-events";
+import type { TokenInfo } from "@/lib/report-events";
 import type { MeasuredSwap, RefPrice } from "@/lib/types";
-
-type StartInfo = Extract<ReportEvent, { type: "start" }>;
-type Phase = "idle" | "loading" | "streaming" | "done" | "error";
 
 const DAY_OPTIONS = [1, 7, 30];
 
@@ -17,64 +16,18 @@ export function ReceiptApp() {
   const { publicKey } = useWallet();
   const [wallet, setWallet] = useState("");
   const [days, setDays] = useState(7);
-  const [phase, setPhase] = useState<Phase>("idle");
-  const [error, setError] = useState<string>();
-  const [start, setStart] = useState<StartInfo>();
-  const [swaps, setSwaps] = useState<MeasuredSwap[]>([]);
-  const [doneInfo, setDoneInfo] = useState<{ apiCalls: number; ms: number }>();
-  const abortRef = useRef<AbortController | null>(null);
+  const { phase, error, start, swaps, sorted, totals, tokens, doneInfo, run: runReport } = useReport();
 
-  const tokens = useMemo(() => new Map((start?.tokens ?? []).map((t) => [t.address, t])), [start]);
-
-  const run = useCallback(async (addr: string, d: number) => {
-    abortRef.current?.abort();
-    const ac = new AbortController();
-    abortRef.current = ac;
-    setPhase("loading");
-    setError(undefined);
-    setStart(undefined);
-    setSwaps([]);
-    setDoneInfo(undefined);
-    const url = new URL(window.location.href);
-    url.searchParams.set("wallet", addr);
-    url.searchParams.set("days", String(d));
-    window.history.replaceState(null, "", url);
-
-    try {
-      const res = await fetch(`/api/report?wallet=${encodeURIComponent(addr)}&days=${d}`, { signal: ac.signal });
-      if (!res.ok || !res.body) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error ?? `Request failed (${res.status})`);
-      }
-      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-      let buf = "";
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buf += value;
-        const lines = buf.split("\n");
-        buf = lines.pop() ?? "";
-        const batch: MeasuredSwap[] = [];
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          const e = JSON.parse(line) as ReportEvent;
-          if (e.type === "start") {
-            setStart(e);
-            setPhase("streaming");
-          } else if (e.type === "swap") batch.push(e.swap);
-          else if (e.type === "done") {
-            setDoneInfo(e);
-            setPhase("done");
-          } else if (e.type === "error") throw new Error(e.message);
-        }
-        if (batch.length) setSwaps((prev) => [...prev, ...batch]);
-      }
-    } catch (e) {
-      if ((e as Error).name === "AbortError") return;
-      setError((e as Error).message);
-      setPhase("error");
-    }
-  }, []);
+  const run = useCallback(
+    (addr: string, d: number) => {
+      const url = new URL(window.location.href);
+      url.searchParams.set("wallet", addr);
+      url.searchParams.set("days", String(d));
+      window.history.replaceState(null, "", url);
+      return runReport(addr, d);
+    },
+    [runReport],
+  );
 
   // Shareable links: ?wallet=...&days=...
   useEffect(() => {
@@ -98,8 +51,6 @@ export function ReceiptApp() {
     void run(addr, days);
   };
 
-  const sorted = useMemo(() => [...swaps].sort((a, b) => b.timestamp - a.timestamp), [swaps]);
-  const totals = useMemo(() => summarize(swaps), [swaps]);
   const busy = phase === "loading" || phase === "streaming";
 
   return (
@@ -160,7 +111,10 @@ export function ReceiptApp() {
 
       {phase !== "idle" && phase !== "error" && (
         <section className="mt-10 grid gap-8 lg:grid-cols-[minmax(0,380px)_1fr]">
-          <Receipt start={start} totals={totals} received={swaps.length} phase={phase} tokens={tokens} doneInfo={doneInfo} />
+          <div className="flex flex-col gap-6">
+            <Receipt start={start} totals={totals} received={swaps.length} phase={phase} tokens={tokens} doneInfo={doneInfo} />
+            {phase === "done" && start && <StampButton start={start} swaps={swaps} totals={totals} />}
+          </div>
           <TradeList swaps={sorted} tokens={tokens} />
         </section>
       )}
@@ -177,7 +131,7 @@ function sym(tokens: Map<string, TokenInfo>, a?: string) {
   return a ? (tokens.get(a)?.symbol ?? shortAddr(a)) : "?";
 }
 
-function Receipt({
+export function Receipt({
   start,
   totals,
   received,
@@ -275,7 +229,7 @@ function Rule() {
 
 // ---------------------------------------------------------------------------------------
 
-function TradeList({ swaps, tokens }: { swaps: MeasuredSwap[]; tokens: Map<string, TokenInfo> }) {
+export function TradeList({ swaps, tokens }: { swaps: MeasuredSwap[]; tokens: Map<string, TokenInfo> }) {
   const [tab, setTab] = useState<"counted" | "excluded">("counted");
   const counted = swaps.filter((s) => s.status === "measured" && s.confidence !== "low");
   const excluded = swaps.filter((s) => !(s.status === "measured" && s.confidence !== "low"));
@@ -402,7 +356,7 @@ function RefLine({ label, r }: { label: string; r: RefPrice }) {
 
 // ---------------------------------------------------------------------------------------
 
-function Methodology() {
+export function Methodology() {
   return (
     <section className="mt-16 grid gap-6 text-sm text-zinc-400 sm:grid-cols-2">
       <div>
@@ -427,7 +381,7 @@ function Methodology() {
   );
 }
 
-function Attribution() {
+export function Attribution() {
   return (
     <footer className="mt-12 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-zinc-800 pt-6 text-xs text-zinc-500">
       <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" className="hover:text-zinc-300">

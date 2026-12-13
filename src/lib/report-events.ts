@@ -13,6 +13,8 @@ export type ReportEvent =
       type: "start";
       wallet: string;
       days: number;
+      /** Window end, unix seconds (a whole minute). */
+      to: number;
       legs: number;
       transactions: number;
       dustSkipped: number;

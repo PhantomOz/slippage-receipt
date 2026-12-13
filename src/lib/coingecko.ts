@@ -72,9 +72,18 @@ interface WalletTradesResponse {
 
 const DAY = 86_400;
 
-/** All legs in the last `days` days (max 30, one API window), newest first, capped at `maxLegs`. */
-export async function fetchWalletLegs(wallet: string, days: number, maxLegs = 1500): Promise<{ legs: TradeLeg[]; truncated: boolean }> {
-  const to = Math.floor(Date.now() / 1000);
+/** Window end used when none is given: the current minute, so a report can be reproduced exactly. */
+export function currentMinute(): number {
+  return Math.floor(Date.now() / 60_000) * 60;
+}
+
+/** All legs in the `days` days ending at `to` (max 30, one API window), newest first, capped at `maxLegs`. */
+export async function fetchWalletLegs(
+  wallet: string,
+  days: number,
+  to: number = currentMinute(),
+  maxLegs = 1500,
+): Promise<{ legs: TradeLeg[]; truncated: boolean }> {
   const from = to - Math.min(days, 30) * DAY;
   const legs: TradeLeg[] = [];
   let cursor: string | undefined;
