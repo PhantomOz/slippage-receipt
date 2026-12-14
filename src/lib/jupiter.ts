@@ -1,4 +1,5 @@
 import "server-only";
+import { mintForSymbol } from "@/lib/token-list";
 import { SOL, USDC, USDT } from "./coingecko";
 
 // Jupiter quote + swap-transaction builder. Keyless hosts, tried in order.
@@ -13,10 +14,10 @@ const MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const SYMBOLS: Record<string, string> = { SOL, WSOL: SOL, USDC, USDT };
 export const MAJORS = new Set([SOL, USDC, USDT]);
 
-/** SOL / USDC / USDT symbol or a mint address → mint, else null. */
+/** A listed symbol (SOL, USDC, JUP, …) or a mint address → mint, else null. */
 export function resolveToken(t: string | null | undefined): string | null {
   const v = (t ?? "").trim();
-  return SYMBOLS[v.toUpperCase()] ?? (MINT.test(v) ? v : null);
+  return SYMBOLS[v.toUpperCase()] ?? mintForSymbol(v) ?? (MINT.test(v) ? v : null);
 }
 
 export const isAddress = (v: unknown): v is string => typeof v === "string" && MINT.test(v);

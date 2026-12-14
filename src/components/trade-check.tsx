@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { SwapPanel } from "@/components/swap-panel";
 import { TokenIcon, TokenLabel } from "@/components/token-icon";
+import { TokenPicker } from "@/components/token-picker";
 import { amount, geckoPool, shortAddr, time, usd } from "@/lib/format";
 import type { PricedPoint } from "@/lib/predict";
 import type { RefPrice } from "@/lib/types";
@@ -78,6 +79,7 @@ export function TradeCheck() {
     });
   }, [run]);
 
+  const known = result ? [result.tokenIn, result.tokenOut] : [];
   const input = "rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 font-mono text-sm outline-none focus:border-sol-purple";
 
   return (
@@ -99,9 +101,9 @@ export function TradeCheck() {
           void run(tokenIn.trim(), tokenOut.trim(), amt.trim());
         }}
       >
-        <input className={input} value={tokenIn} onChange={(e) => setTokenIn(e.target.value)} placeholder="SOL, USDC or mint" spellCheck={false} aria-label="Token you sell" />
+        <TokenPicker value={tokenIn} onChange={setTokenIn} label="Token you sell" known={known} />
         <span className="hidden text-center text-zinc-500 sm:block">→</span>
-        <input className={input} value={tokenOut} onChange={(e) => setTokenOut(e.target.value)} placeholder="SOL, USDC or mint" spellCheck={false} aria-label="Token you buy" />
+        <TokenPicker value={tokenOut} onChange={setTokenOut} label="Token you buy" known={known} />
         <input className={input} value={amt} onChange={(e) => setAmt(e.target.value)} inputMode="decimal" placeholder="Amount" aria-label="Amount you sell" />
         <button type="submit" disabled={busy} className="btn-sol rounded-lg px-5 py-2.5 font-medium disabled:opacity-50">
           {busy ? "Quoting…" : "Predict cost"}
