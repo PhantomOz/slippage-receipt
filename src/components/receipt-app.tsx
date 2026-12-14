@@ -3,6 +3,7 @@
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useCallback, useEffect, useState } from "react";
 import { StampButton } from "@/components/stamp-button";
+import { TokenIcon, TokenLabel } from "@/components/token-icon";
 import { useReport, type Phase, type StartInfo } from "@/hooks/use-report";
 import { adviseReceipt } from "@/lib/advice";
 import type { summarize } from "@/lib/engine";
@@ -130,6 +131,10 @@ export function ReceiptApp() {
 
 // ---------------------------------------------------------------------------------------
 
+function img(tokens: Map<string, TokenInfo>, a?: string) {
+  return a ? tokens.get(a)?.imageUrl : undefined;
+}
+
 function sym(tokens: Map<string, TokenInfo>, a?: string) {
   return a ? (tokens.get(a)?.symbol ?? shortAddr(a)) : "?";
 }
@@ -210,8 +215,12 @@ export function Receipt({
               <div className="mb-1 font-bold">MOST EXPENSIVE FILLS</div>
               {totals.worst.map((w) => (
                 <a key={w.txHash} href={solscanTx(w.txHash)} target="_blank" rel="noreferrer" className="flex justify-between gap-2 hover:underline">
-                  <span className="min-w-0 truncate">
-                    {sym(tokens, w.tokenIn)}→{sym(tokens, w.tokenOut)} {w.txHash.slice(0, 6)}
+                  <span className="flex min-w-0 items-center gap-1 truncate">
+                    <TokenIcon symbol={sym(tokens, w.tokenIn)} src={img(tokens, w.tokenIn)} size={13} />
+                    <TokenIcon symbol={sym(tokens, w.tokenOut)} src={img(tokens, w.tokenOut)} size={13} />
+                    <span className="truncate">
+                      {sym(tokens, w.tokenIn)}→{sym(tokens, w.tokenOut)} {w.txHash.slice(0, 6)}
+                    </span>
                   </span>
                   <span className="shrink-0">{usd(w.costUsd!)}</span>
                 </a>
@@ -310,7 +319,8 @@ function TradeRow({ s, tokens, mev }: { s: MeasuredSwap; tokens: Map<string, Tok
               <span className="text-zinc-400">{s.legs.length}-leg transaction</span>
             ) : (
               <>
-                {amount(s.amountIn!)} <b>{sym(tokens, s.tokenIn)}</b> → {amount(s.amountOut!)} <b>{sym(tokens, s.tokenOut)}</b>
+                {amount(s.amountIn!)} <TokenLabel symbol={sym(tokens, s.tokenIn)} src={img(tokens, s.tokenIn)} /> →{" "}
+                {amount(s.amountOut!)} <TokenLabel symbol={sym(tokens, s.tokenOut)} src={img(tokens, s.tokenOut)} />
               </>
             )}
           </div>

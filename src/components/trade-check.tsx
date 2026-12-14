@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { SwapPanel } from "@/components/swap-panel";
+import { TokenIcon, TokenLabel } from "@/components/token-icon";
 import { amount, geckoPool, shortAddr, time, usd } from "@/lib/format";
 import type { PricedPoint } from "@/lib/predict";
 import type { RefPrice } from "@/lib/types";
@@ -9,6 +10,7 @@ import type { RefPrice } from "@/lib/types";
 interface TokenMeta {
   address: string;
   symbol: string;
+  imageUrl?: string;
 }
 
 interface CheckResult {
@@ -138,8 +140,11 @@ function Result({ r }: { r: CheckResult }) {
       <div className="receipt w-full min-w-0 self-start font-mono text-[13px] leading-relaxed text-zinc-900">
         <div className="text-center">
           <div className="text-lg font-bold tracking-widest">COST ESTIMATE</div>
-          <div className="text-zinc-500">
-            {amount(r.amount)} {r.tokenIn.symbol} → {r.tokenOut.symbol}
+          <div className="flex items-center justify-center gap-1.5 text-zinc-500">
+            <TokenIcon symbol={r.tokenIn.symbol} src={r.tokenIn.imageUrl} size={16} />
+            {amount(r.amount)} {r.tokenIn.symbol} →
+            <TokenIcon symbol={r.tokenOut.symbol} src={r.tokenOut.imageUrl} size={16} />
+            {r.tokenOut.symbol}
           </div>
           <div className="text-zinc-500">quoted {time(r.quotedAt)}</div>
         </div>
@@ -209,7 +214,7 @@ function Result({ r }: { r: CheckResult }) {
                 <tr key={p.fraction} className={p.fraction === 1 ? "bg-sol-purple/10" : ""}>
                   <td className="px-3 py-2">{p.fraction}×</td>
                   <td className="truncate whitespace-nowrap px-3 py-2">
-                    {amount(p.amountIn)} {r.tokenIn.symbol}
+                    {amount(p.amountIn)} <TokenLabel symbol={r.tokenIn.symbol} src={r.tokenIn.imageUrl} size={14} />
                   </td>
                   <td className="px-3 py-2 text-right text-orange-300">{usd(p.costUsd, 2)}</td>
                   <td className="px-3 py-2 text-right">{pct(p.costBps)}</td>

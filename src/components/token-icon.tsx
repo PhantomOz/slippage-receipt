@@ -36,3 +36,13 @@ export function TokenIcon({ symbol, src, size = 16 }: { symbol: string; src?: st
     />
   );
 }
+
+/** Icon + bold symbol, for inline use in text rows. */
+export function TokenLabel({ symbol, src, size = 16 }: { symbol: string; src?: string; size?: number }) {
+  return (
+    <span className="inline-flex items-center gap-1 align-[-0.2em]">
+      <TokenIcon symbol={symbol} src={src} size={size} />
+      <b>{symbol}</b>
+    </span>
+  );
+}

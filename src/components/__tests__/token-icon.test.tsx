@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { TokenIcon, tokenInitial } from "../token-icon";
+import { TokenIcon, TokenLabel, tokenInitial } from "../token-icon";
 
 afterEach(cleanup);
 
@@ -27,5 +27,13 @@ describe("TokenIcon", () => {
     fireEvent.error(img);
     expect(container.querySelector("img")).toBeNull();
     expect(container.textContent).toBe("B");
+  });
+});
+
+describe("TokenLabel", () => {
+  it("shows the icon and the symbol in bold", () => {
+    const { container } = render(<TokenLabel symbol="SOL" src="https://example.invalid/sol.png" />);
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("https://example.invalid/sol.png");
+    expect(container.querySelector("b")?.textContent).toBe("SOL");
   });
 });

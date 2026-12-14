@@ -4,12 +4,14 @@ import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { useWalletModal } from "@solana/wallet-adapter-react-ui";
 import { VersionedTransaction } from "@solana/web3.js";
 import { useEffect, useState } from "react";
+import { TokenIcon, TokenLabel } from "@/components/token-icon";
 import { amount, shortAddr, solscanTx, usd } from "@/lib/format";
 import type { PricedPoint } from "@/lib/predict";
 
 interface Token {
   address: string;
   symbol: string;
+  imageUrl?: string;
 }
 
 interface Fill {
@@ -118,7 +120,13 @@ export function SwapPanel({
 
   return (
     <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 text-sm">
-      <div className="font-medium">Swap with these settings</div>
+      <div className="flex items-center gap-2 font-medium">
+        <span className="flex -space-x-1.5">
+          <TokenIcon symbol={tokenIn.symbol} src={tokenIn.imageUrl} size={20} />
+          <TokenIcon symbol={tokenOut.symbol} src={tokenOut.imageUrl} size={20} />
+        </span>
+        Swap with these settings
+      </div>
       <p className="mt-1 text-zinc-400">
         Jupiter&apos;s best route at {pct(slippageBps)} slippage instead of a loose 5%. Your wallet signs and sends the
         transaction; tokens go straight between your wallet and the pools. No app fee. After it lands we price the real
@@ -214,7 +222,8 @@ function LegResult({
         </a>
       </div>
       <div className="mt-1 font-mono text-zinc-300">
-        {amount(f.amountIn)} {tokenIn.symbol} → {amount(f.amountOut)} {tokenOut.symbol}
+        {amount(f.amountIn)} <TokenLabel symbol={tokenIn.symbol} src={tokenIn.imageUrl} /> → {amount(f.amountOut)}{" "}
+        <TokenLabel symbol={tokenOut.symbol} src={tokenOut.imageUrl} />
       </div>
       {f.costBps !== undefined && f.costUsd !== undefined ? (
         <div className="mt-2 grid grid-cols-2 gap-2 font-mono">

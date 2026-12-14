@@ -22,8 +22,8 @@ export function SiteHeader() {
         <Suspense fallback={<NavLinks path="" />}>
           <ActiveNav />
         </Suspense>
-        <div className="ml-auto shrink-0">
-          <WalletMultiButton className="wallet-sol" />
+        <div className="wallet-sol ml-auto shrink-0">
+          <WalletMultiButton />
         </div>
       </div>
     </header>
