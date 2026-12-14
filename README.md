@@ -66,6 +66,8 @@ Every row expands to show both reference pools (linked to GeckoTerminal), the ca
 - **Split advice** when half the size costs ≥20 bps less per unit.
 - **Suggested slippage**: 0.3% floor for SOL/USDC/USDT pairs, 1% for others, plus half the quoted impact, capped at 5%. The page also shows the most a sandwich bot could take at 5% tolerance vs the suggested one.
 
+**Swap with these settings.** `/check` can also execute the trade: `/api/swap` asks Jupiter for a fresh route at the suggested slippage and returns an unsigned transaction; the user's wallet signs and sends it. Funds never pass through the app and no app fee is added (Jupiter's platform-fee option is the obvious revenue model later). When splitting helps, the panel offers two half-size swaps and suggests waiting about two minutes between them. After each swap lands, `/api/fill` reads the transaction from Solana (`getTransaction`, pre/post balances), prices it against the same CoinGecko reference as a receipt, and shows **predicted vs actual cost**.
+
 Every past fill has a **"What would this trade cost now?"** link that opens the same trade in `/check`. For example, the 9.886 SOL → Punch buy that cost 5.5% on pumpswap was quoted at 1.3–2.6% through Jupiter a few minutes later, and about half that per unit at half the size.
 
 ![Prediction](docs/screenshot-check.png)
@@ -98,6 +100,7 @@ Code: [`src/lib/coingecko.ts`](src/lib/coingecko.ts) (client + oracle), [`src/li
 
   `h` is a SHA-256 (128-bit prefix) over every counted fill's signature and cost. Only the wallet the receipt is for can stamp it (enforced server-side; the signer is shown on the verify page).
 - **Verification.** `/r/<signature>` reads the memo from chain (raw JSON-RPC, so version-1 transactions work), re-runs the exact same window against CoinGecko, recomputes the digest and shows **Verified ✓** or what differs.
+- **Swaps.** Jupiter-built versioned transactions signed by the user's wallet (wallet adapter), then measured from `getTransaction` once they land.
 - **MEV check.** `getBlock` (account-level detail, version-1 transactions included) and `getTransaction` (pre/post token balances) to find and confirm sandwiches around your fills.
 - **Solana Actions / blinks.** `/actions.json` maps `/r/*` to an Action, so a shared receipt link unfurls as a blink card (generated receipt image, totals) with **Check my wallet** and **Verify this receipt** buttons. The stamp itself is also an Action (`/api/actions/stamp`) returning the unsigned memo transaction.
 
@@ -119,6 +122,7 @@ pnpm dev                        # http://localhost:3000
 | `COINGECKO_PRO_API_KEY` | yes | CoinGecko Pro API key (server-side only) |
 | `SOLANA_RPC_URL` | no | RPC for building and reading stamp transactions (default: public mainnet) |
 | `NEXT_PUBLIC_SOLANA_RPC` | no | RPC for the wallet adapter in the browser |
+| `JUPITER_SWAP_URL` | no | Jupiter swap-transaction endpoint (default: `lite-api.jup.ag`, falling back to `api.jup.ag`) |
 | `JUPITER_QUOTE_URL` | no | Jupiter quote endpoint (default: `lite-api.jup.ag`, falling back to `api.jup.ag`) |
 
 Checks:
@@ -137,13 +141,17 @@ src/lib/coingecko.ts     CoinGecko client, reference-pool selection, candle look
 src/lib/sandwich.ts      sandwich detection over block + transaction data (pure, tested on a real sandwich)
 src/lib/advice.ts        plain-English advice from a receipt (pure, tested)
 src/lib/predict.ts       pre-trade cost, split and slippage maths (pure, tested on real quotes)
+src/lib/fill.ts          measure a landed swap from its transaction (pure, tested)
+src/lib/jupiter.ts       Jupiter quote + unsigned swap transaction
 src/lib/mev.ts           Solana RPC: block + transaction fetch for the MEV check
 src/lib/stamp.ts         memo format + receipt digest (pure, tested)
 src/lib/solana.ts        memo transaction builder, on-chain stamp reader
 src/app/api/report       streaming NDJSON report
 src/app/api/actions      Solana Actions (stamp, receipt blink)
 src/app/api/predict      pre-trade prediction (Jupiter quotes × CoinGecko prices)
-src/app/check            prediction page
+src/app/api/swap         build an unsigned Jupiter swap for the connected wallet
+src/app/api/fill         price a landed swap: predicted vs actual
+src/app/check            prediction page + swap panel
 src/app/r/[sig]          verify page for stamped receipts
 ```
 

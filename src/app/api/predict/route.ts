@@ -1,48 +1,9 @@
 import type { NextRequest } from "next/server";
-import { coingeckoOracle, SOL, tokenMeta, USDC, USDT } from "@/lib/coingecko";
+import { coingeckoOracle, tokenMeta } from "@/lib/coingecko";
+import { MAJORS, quote, resolveToken as resolve, routeLabels } from "@/lib/jupiter";
 import { predict, priceQuote, SIZE_FRACTIONS, type QuotePoint } from "@/lib/predict";
 
 export const maxDuration = 60;
-
-/** Jupiter quote hosts, tried in order. Both serve keyless quotes. */
-const JUP_HOSTS = process.env.JUPITER_QUOTE_URL
-  ? [process.env.JUPITER_QUOTE_URL]
-  : ["https://lite-api.jup.ag/swap/v1/quote", "https://api.jup.ag/swap/v1/quote"];
-const MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-const SYMBOLS: Record<string, string> = { SOL, WSOL: SOL, USDC, USDT };
-const MAJORS = new Set([SOL, USDC, USDT]);
-
-function resolve(t: string | null): string | null {
-  const v = (t ?? "").trim();
-  return SYMBOLS[v.toUpperCase()] ?? (MINT.test(v) ? v : null);
-}
-
-interface JupQuote {
-  inAmount: string;
-  outAmount: string;
-  priceImpactPct: string;
-  routePlan: { swapInfo: { label?: string } }[];
-  error?: string;
-}
-
-async function quote(inMint: string, outMint: string, raw: bigint): Promise<JupQuote> {
-  const qs = new URLSearchParams({ inputMint: inMint, outputMint: outMint, amount: raw.toString(), slippageBps: "50" });
-  let lastError = "no Jupiter host reachable";
-  for (const host of JUP_HOSTS) {
-    let res: Response;
-    try {
-      res = await fetch(`${host}?${qs}`, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
-    } catch (e) {
-      lastError = (e as Error).message; // network/DNS failure: try the next host
-      continue;
-    }
-    const body = (await res.json().catch(() => ({}))) as JupQuote;
-    if (res.ok && !body.error) return body;
-    lastError = body.error ?? `Jupiter ${res.status}`;
-    if (res.status < 500 && res.status !== 429) break; // a real answer (e.g. no route): don't retry elsewhere
-  }
-  throw new Error(lastError);
-}
 
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
@@ -89,7 +50,7 @@ export async function GET(request: NextRequest) {
         amountIn: Number(r.q.inAmount) / 10 ** decIn,
         amountOut: Number(r.q.outAmount) / 10 ** decOut,
         impactBps: Number(r.q.priceImpactPct) * 1e4,
-        route: [...new Set(r.q.routePlan.map((p) => p.swapInfo.label ?? "?"))],
+        route: routeLabels(r.q),
       });
     }
     const priced = points.map((p) => priceQuote(p, refIn.priceUsd, refOut.priceUsd));

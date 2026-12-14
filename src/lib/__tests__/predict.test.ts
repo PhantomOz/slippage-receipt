@@ -25,6 +25,7 @@ describe("predict", () => {
     expect(p.advice[0]).toMatch(/about 1\.6% \(\$9\.22\)/);
     expect(p.advice[1]).toMatch(/half the size costs 0\.80% instead of 1\.6%/);
     expect(p.advice[1]).toMatch(/save about \$4\.65/);
+    expect(p.splitHelps).toBe(true);
   });
 
   it("shows what a loose slippage setting exposes", () => {
@@ -38,6 +39,7 @@ describe("predict", () => {
     const deep = [q(0.5, 5, 288.1245, 0.1), q(1, 10, 576.2364, 0.7)].map((p) => priceQuote(p, 57.617257, 0.99976));
     const p = predict(deep, true)!;
     expect(p.advice[1]).toMatch(/Splitting won't help/);
+    expect(p.splitHelps).toBe(false);
     expect(p.suggestedSlippageBps).toBe(40);
   });
 

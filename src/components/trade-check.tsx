@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Attribution } from "@/components/receipt-app";
 import { SiteNav } from "@/components/site-nav";
+import { SwapPanel } from "@/components/swap-panel";
 import { amount, geckoPool, shortAddr, time, usd } from "@/lib/format";
 import type { PricedPoint } from "@/lib/predict";
 import type { RefPrice } from "@/lib/types";
@@ -24,6 +25,7 @@ interface CheckResult {
   suggestedSlippageBps: number;
   looseToleranceRiskUsd: number;
   suggestedToleranceRiskUsd: number;
+  splitHelps: boolean;
   advice: string[];
 }
 
@@ -182,6 +184,17 @@ function Result({ r }: { r: CheckResult }) {
             ))}
           </ul>
         </div>
+
+        <SwapPanel
+          key={r.quotedAt}
+          tokenIn={r.tokenIn}
+          tokenOut={r.tokenOut}
+          total={r.amount}
+          slippageBps={r.suggestedSlippageBps}
+          full={m}
+          half={r.ladder.find((p) => p.fraction === 0.5)}
+          splitHelps={r.splitHelps}
+        />
 
         <div>
           <div className="mb-2 text-sm font-semibold text-zinc-300">Cost by trade size</div>

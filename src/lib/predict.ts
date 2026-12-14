@@ -41,6 +41,8 @@ export interface Prediction {
   /** Most a sandwich bot can take from the trade at a loose 5% tolerance vs the suggested one. */
   looseToleranceRiskUsd: number;
   suggestedToleranceRiskUsd: number;
+  /** Two half-size trades are meaningfully cheaper (≥20 bps) than one full-size trade. */
+  splitHelps: boolean;
   advice: string[];
 }
 
@@ -59,7 +61,8 @@ export function predict(points: PricedPoint[], majorsOnly: boolean): Prediction 
   advice.push(`Expect to pay about ${pct(main.costBps)} (${money(main.costUsd)}) all-in on this trade at today's prices: fees, price impact and routing.`);
 
   const half = ladder.find((p) => p.fraction === 0.5);
-  if (half && main.costBps - half.costBps >= 20) {
+  const splitHelps = Boolean(half && main.costBps - half.costBps >= 20);
+  if (half && splitHelps) {
     const saved = main.costUsd - 2 * half.costUsd;
     advice.push(
       `Size matters here: half the size costs ${pct(half.costBps)} instead of ${pct(main.costBps)}. Two half-size trades, a few minutes apart so arbitrage can pull the price back, would save about ${money(saved)}.`,
@@ -72,5 +75,5 @@ export function predict(points: PricedPoint[], majorsOnly: boolean): Prediction 
     `Set slippage tolerance to ${pct(suggestedSlippageBps)}. At 5%, a sandwich bot could take up to ${money(looseToleranceRiskUsd)} from this trade; at ${pct(suggestedSlippageBps)} it's at most ${money(suggestedToleranceRiskUsd)}.`,
   );
 
-  return { main, ladder, suggestedSlippageBps, looseToleranceRiskUsd, suggestedToleranceRiskUsd, advice };
+  return { main, ladder, suggestedSlippageBps, looseToleranceRiskUsd, suggestedToleranceRiskUsd, splitHelps, advice };
 }
