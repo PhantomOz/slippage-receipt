@@ -1,5 +1,5 @@
-import { ReceiptApp } from "@/components/receipt-app";
+import { Home } from "@/components/home";
 
-export default function Home() {
-  return <ReceiptApp />;
+export default function HomePage() {
+  return <Home />;
 }
