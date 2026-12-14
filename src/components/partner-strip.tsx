@@ -18,7 +18,7 @@ export function PartnerStrip({ compact = false }: { compact?: boolean }) {
           {/* eslint-disable-next-line @next/next/no-img-element -- official logo files, shown unmodified */}
           <img
             src={p.logo}
-            alt={p.name}
+            alt={p.name === "CoinGecko" ? "CoinGecko API" : p.name}
             style={{ height: p.kind === "lockup" ? h : h + 2, width: "auto" }}
             className={p.kind === "mark" ? "rounded-full" : ""}
             referrerPolicy="no-referrer"

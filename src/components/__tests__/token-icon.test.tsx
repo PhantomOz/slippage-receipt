@@ -37,3 +37,27 @@ describe("TokenLabel", () => {
     expect(container.querySelector("b")?.textContent).toBe("SOL");
   });
 });
+
+describe("TokenIcon recovery", () => {
+  it("tries the new image when src changes after a failure", () => {
+    const { container, rerender } = render(<TokenIcon symbol="Bonk" src="https://example.invalid/bad.png" />);
+    fireEvent.error(container.querySelector("img")!);
+    rerender(<TokenIcon symbol="JUP" src="https://example.invalid/jup.png" />);
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("https://example.invalid/jup.png");
+  });
+
+  it("falls back when the image already failed before React attached its handler", () => {
+    const complete = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "complete");
+    const natural = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "naturalWidth");
+    Object.defineProperty(HTMLImageElement.prototype, "complete", { configurable: true, get: () => true });
+    Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", { configurable: true, get: () => 0 });
+    try {
+      const { container } = render(<TokenIcon symbol="Punch" src="https://example.invalid/404.png" />);
+      expect(container.querySelector("img")).toBeNull();
+      expect(container.textContent).toBe("P");
+    } finally {
+      if (complete) Object.defineProperty(HTMLImageElement.prototype, "complete", complete);
+      if (natural) Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", natural);
+    }
+  });
+});

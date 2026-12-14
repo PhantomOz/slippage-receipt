@@ -10,7 +10,9 @@ export function tokenInitial(symbol: string): string {
 
 /** Token logo from CoinGecko, or a lettered circle if there is none or it fails to load. */
 export function TokenIcon({ symbol, src, size = 16 }: { symbol: string; src?: string; size?: number }) {
-  const [failed, setFailed] = useState(false);
+  // Remember which URL failed, so a new src gets a fresh try.
+  const [failedSrc, setFailedSrc] = useState<string>();
+  const failed = failedSrc !== undefined && failedSrc === src;
   const box = { width: size, height: size, minWidth: size };
   if (!src || failed) {
     return (
@@ -32,7 +34,11 @@ export function TokenIcon({ symbol, src, size = 16 }: { symbol: string; src?: st
       loading="lazy"
       referrerPolicy="no-referrer"
       className="inline-block rounded-full bg-zinc-800 object-cover"
-      onError={() => setFailed(true)}
+      onError={() => setFailedSrc(src)}
+      // An image that failed before hydration never fires onError for React: catch it on attach.
+      ref={(el) => {
+        if (el?.complete && el.naturalWidth === 0) setFailedSrc(src);
+      }}
     />
   );
 }
