@@ -66,3 +66,7 @@ body {
   color: #0b0b10;
 }
 .wallet-sol .wallet-adapter-button.wallet-adapter-button-trigger:not([disabled]):hover { background: var(--sol-gradient); filter: brightness(1.1); }
+@media (max-width: 639px) {
+  .wallet-sol .wallet-adapter-button.wallet-adapter-button-trigger { height: 34px; padding: 0 12px; font-size: 13px; }
+  .wallet-sol .wallet-adapter-button-start-icon { display: none; }
+}

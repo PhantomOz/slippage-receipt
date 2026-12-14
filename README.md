@@ -1,10 +1,10 @@
-# Slippage Receipt
+# Slipwise
 
-**What did your Solana swaps really cost, and what will the next one cost?**
+**Know what your Solana swaps really cost — before and after.**
 
 Your bank statement shows fees. Your swap history doesn't. Every Solana swap loses something between the market price and what you actually get: LP fees, price impact, bad routing, sandwich bots, a slippage setting left at 5%. Each loss is small, nobody shows it, and it adds up.
 
-Slippage Receipt does three things:
+Slipwise does three things:
 
 1. **Receipt (past trades).** Paste a wallet and every swap is priced against an independent market price taken **one second before the fill landed**. You get the hidden cost in dollars and basis points, by venue, with your most expensive fills, each traceable to the transaction and the candle behind it.
 2. **Why, and what to change.** The most expensive fills are checked on-chain for **sandwich attacks**, and the receipt ends with plain-English advice: which trade dominated your cost and why, which venue is cheaper for the same pair, when to split orders.
@@ -15,8 +15,11 @@ You can also **stamp a receipt on Solana** and share a link anyone can re-verify
 Built for the Long Tail hackathon, Trading & Financial Markets track (CoinGecko × Superteam). The track's question: *are the numbers right, and is the risk handled?* The whole design is about that.
 
 - Live app: https://slippage-receipt.vercel.app
-- Try it: https://slippage-receipt.vercel.app/?wallet=z4aZwWzMYMEDG3Dc24j8CJnomKXct5VEwyzqBX7x9qX&days=7
+- Receipt for a real wallet: https://slippage-receipt.vercel.app/receipt?wallet=z4aZwWzMYMEDG3Dc24j8CJnomKXct5VEwyzqBX7x9qX&days=7
+- Predict a real trade: https://slippage-receipt.vercel.app/check?in=SOL&out=DYxN4rtm6pdVpW523M2Pn9Ero3Rm6Wu3ciN49BcRpump&amount=9.886
 - Demo video (3 min): _link_
+
+![Home page](docs/screenshot-home.png)
 
 ![Receipt and priced fills](docs/screenshot-receipt.png)
 
@@ -60,7 +63,7 @@ Every row expands to show both reference pools (linked to GeckoTerminal), the ca
 
 ## Predicting the next trade
 
-`/check` takes a pair and an amount (SOL, USDC, USDT or any mint). It requests Jupiter quotes at 0.25×, 0.5×, 1× and 2× the size and prices each against the **same CoinGecko reference as the receipts** (last candle before now, curated or independent pools), so prediction and receipt use one yardstick.
+`/check` takes a pair and an amount: pick from popular tokens (SOL, USDC, USDT, JUP, BONK, WIF, JTO, PYTH, RAY, with CoinGecko icons) or paste any mint. It requests Jupiter quotes at 0.25×, 0.5×, 1× and 2× the size and prices each against the **same CoinGecko reference as the receipts** (last candle before now, curated or independent pools), so prediction and receipt use one yardstick.
 
 - **Expected cost** = value sent − value received, at market, all-in.
 - **Split advice** when half the size costs ≥20 bps less per unit.
@@ -82,9 +85,9 @@ All market data comes from the CoinGecko Pro API (`x-cg-pro-api-key`), onchain e
 | `GET /onchain/networks/solana/tokens/{token}/pools` | Candidate reference pools per token (pair, DEX, reserves) |
 | `GET /onchain/networks/solana/pools/{pool}/ohlcv/second` | 1-second USD candles for the reference price (`token=`, `currency=usd`, `before_timestamp`, batches of 300 reused across nearby trades) |
 | `GET /onchain/networks/solana/pools/{pool}/ohlcv/minute` | 1-minute fallback |
-| `GET /onchain/networks/solana/tokens/multi/{addresses}` | Token symbols and names |
+| `GET /onchain/networks/solana/tokens/multi/{addresses}` | Token symbols, names, decimals and icons |
 
-Requests share an 8-wide concurrency cap with retry on 429/5xx. Candle batches and pool lists are cached, so 150 swaps typically cost ~120 calls. Results stream to the browser as each swap is priced. Data is attributed wherever it's shown ("Price data by CoinGecko API", "On-chain data provided by GeckoTerminal").
+Requests share an 8-wide concurrency cap with retry on 429/5xx. Candle batches and pool lists are cached, so 150 swaps typically cost ~120 calls. Results stream to the browser as each swap is priced. Data is attributed wherever it's shown ("Price data by CoinGecko API", "On-chain data by GeckoTerminal"), with the official logos in every page footer.
 
 Code: [`src/lib/coingecko.ts`](src/lib/coingecko.ts) (client + oracle), [`src/lib/engine.ts`](src/lib/engine.ts) (grouping + pricing maths).
 
@@ -105,6 +108,12 @@ Code: [`src/lib/coingecko.ts`](src/lib/coingecko.ts) (client + oracle), [`src/li
 - **Solana Actions / blinks.** `/actions.json` maps `/r/*` to an Action, so a shared receipt link unfurls as a blink card (generated receipt image, totals) with **Check my wallet** and **Verify this receipt** buttons. The stamp itself is also an Action (`/api/actions/stamp`) returning the unsigned memo transaction.
 
 <img src="docs/blink-card.png" alt="Blink card image" width="320">
+
+## Logos and attribution
+
+- CoinGecko API and GeckoTerminal logos: CoinGecko's official brand kit, used unmodified (`public/brand/`), linked to coingecko.com/en/api and geckoterminal.com.
+- Solana, Jupiter and token icons: the images CoinGecko serves for each token (`tokens/multi` → `image_url`). A token without an image shows its initial instead.
+- Slipwise is an independent project. It is not affiliated with or endorsed by Solana, Jupiter or CoinGecko.
 
 ## Run it locally
 
@@ -151,8 +160,13 @@ src/app/api/actions      Solana Actions (stamp, receipt blink)
 src/app/api/predict      pre-trade prediction (Jupiter quotes × CoinGecko prices)
 src/app/api/swap         build an unsigned Jupiter swap for the connected wallet
 src/app/api/fill         price a landed swap: predicted vs actual
-src/app/check            prediction page + swap panel
+src/app/api/tokens       popular tokens with CoinGecko names and icons (picker)
+src/app/page.tsx         home page
+src/app/receipt          receipt page (old /?wallet= links redirect here)
+src/app/check            prediction page + swap panel + token picker
 src/app/r/[sig]          verify page for stamped receipts
+src/lib/brand.ts         product name, tagline, partner credits
+src/lib/token-list.ts    popular token mints for the picker
 ```
 
 ## Limits
