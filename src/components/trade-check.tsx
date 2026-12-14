@@ -1,8 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Attribution } from "@/components/receipt-app";
-import { SiteNav } from "@/components/site-nav";
 import { SwapPanel } from "@/components/swap-panel";
 import { amount, geckoPool, shortAddr, time, usd } from "@/lib/format";
 import type { PricedPoint } from "@/lib/predict";
@@ -78,13 +76,12 @@ export function TradeCheck() {
     });
   }, [run]);
 
-  const input = "rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 font-mono text-sm outline-none focus:border-amber-400";
+  const input = "rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 font-mono text-sm outline-none focus:border-sol-purple";
 
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-10 sm:py-14">
-      <SiteNav active="check" />
       <header className="mb-8">
-        <p className="font-mono text-xs uppercase tracking-[0.2em] text-amber-400">Pre-trade cost check</p>
+        <p className="font-mono text-xs uppercase tracking-[0.2em] text-sol-green">Predict & swap · next trade</p>
         <h1 className="mt-2 text-4xl font-semibold tracking-tight sm:text-5xl">What will this trade cost?</h1>
         <p className="mt-3 max-w-2xl text-zinc-400">
           Enter a swap before you make it. We take Jupiter&apos;s live route quote at four sizes and price each one against
@@ -104,7 +101,7 @@ export function TradeCheck() {
         <span className="hidden text-center text-zinc-500 sm:block">→</span>
         <input className={input} value={tokenOut} onChange={(e) => setTokenOut(e.target.value)} placeholder="SOL, USDC or mint" spellCheck={false} aria-label="Token you buy" />
         <input className={input} value={amt} onChange={(e) => setAmt(e.target.value)} inputMode="decimal" placeholder="Amount" aria-label="Amount you sell" />
-        <button type="submit" disabled={busy} className="rounded-lg bg-amber-400 px-5 py-2.5 font-medium text-zinc-950 hover:bg-amber-300 disabled:opacity-50">
+        <button type="submit" disabled={busy} className="btn-sol rounded-lg px-5 py-2.5 font-medium disabled:opacity-50">
           {busy ? "Quoting…" : "Predict cost"}
         </button>
       </form>
@@ -130,8 +127,6 @@ export function TradeCheck() {
       {error && <p className="mt-6 rounded-lg border border-red-900 bg-red-950/50 p-3 text-red-300">{error}</p>}
 
       {result && <Result r={result} />}
-
-      <Attribution />
     </main>
   );
 }
@@ -173,12 +168,12 @@ function Result({ r }: { r: CheckResult }) {
       </div>
 
       <div className="flex min-w-0 flex-col gap-6">
-        <div className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-4">
-          <div className="mb-2 text-xs font-semibold uppercase tracking-widest text-amber-300">What to do</div>
+        <div className="rounded-xl border border-sol-purple/40 bg-sol-purple/10 p-4">
+          <div className="mb-2 text-xs font-semibold uppercase tracking-widest text-sol-green">What to do</div>
           <ul className="space-y-2 text-sm text-zinc-200">
             {r.advice.map((a, i) => (
               <li key={i} className="flex gap-2">
-                <span className="text-amber-300">→</span>
+                <span className="text-sol-green">→</span>
                 <span>{a}</span>
               </li>
             ))}
@@ -211,12 +206,12 @@ function Result({ r }: { r: CheckResult }) {
             </thead>
             <tbody className="divide-y divide-zinc-800 font-mono">
               {r.ladder.map((p) => (
-                <tr key={p.fraction} className={p.fraction === 1 ? "bg-amber-400/5" : ""}>
+                <tr key={p.fraction} className={p.fraction === 1 ? "bg-sol-purple/10" : ""}>
                   <td className="px-3 py-2">{p.fraction}×</td>
                   <td className="truncate whitespace-nowrap px-3 py-2">
                     {amount(p.amountIn)} {r.tokenIn.symbol}
                   </td>
-                  <td className="px-3 py-2 text-right text-amber-300">{usd(p.costUsd, 2)}</td>
+                  <td className="px-3 py-2 text-right text-orange-300">{usd(p.costUsd, 2)}</td>
                   <td className="px-3 py-2 text-right">{pct(p.costBps)}</td>
                   <td className="hidden truncate px-3 py-2 text-xs text-zinc-500 sm:table-cell" title={p.route.join(" + ")}>
                     {p.route.join(" + ")}

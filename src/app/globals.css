@@ -3,10 +3,20 @@
 @theme inline {
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --color-sol-purple: #9945FF;
+  --color-sol-green: #14F195;
+}
+
+:root {
+  --sol-gradient: linear-gradient(90deg, #9945FF 0%, #14F195 100%);
 }
 
 body {
-  background: #09090b;
+  background:
+    radial-gradient(60rem 30rem at 10% -10%, rgb(153 69 255 / 0.14), transparent 60%),
+    radial-gradient(50rem 25rem at 100% 0%, rgb(20 241 149 / 0.08), transparent 60%),
+    #0b0b10;
+  background-attachment: fixed;
   color: #f4f4f5;
   font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
@@ -30,3 +40,29 @@ body {
 }
 .receipt::before { top: -12px; transform: rotate(180deg); }
 .receipt::after { bottom: -12px; }
+
+/* Solana gradient: primary actions and highlighted text */
+.btn-sol {
+  background: var(--sol-gradient);
+  color: #0b0b10;
+  transition: filter 0.15s;
+}
+.btn-sol:hover:not(:disabled) { filter: brightness(1.1); }
+.text-sol {
+  background: var(--sol-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* wallet adapter button, restyled to match */
+.wallet-adapter-button.wallet-sol {
+  height: 38px;
+  padding: 0 16px;
+  font-size: 14px;
+  font-family: inherit;
+  border-radius: 9999px;
+  background: var(--sol-gradient);
+  color: #0b0b10;
+}
+.wallet-adapter-button.wallet-sol:not([disabled]):hover { background: var(--sol-gradient); filter: brightness(1.1); }

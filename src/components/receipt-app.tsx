@@ -1,9 +1,7 @@
 "use client";
 
 import { useWallet } from "@solana/wallet-adapter-react";
-import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
 import { useCallback, useEffect, useState } from "react";
-import { SiteNav } from "@/components/site-nav";
 import { StampButton } from "@/components/stamp-button";
 import { useReport, type Phase, type StartInfo } from "@/hooks/use-report";
 import { adviseReceipt } from "@/lib/advice";
@@ -58,10 +56,9 @@ export function ReceiptApp() {
 
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-10 sm:py-14">
-      <SiteNav active="receipt" />
       <header className="mb-8">
-        <p className="font-mono text-xs uppercase tracking-[0.2em] text-amber-400">Solana execution-quality report</p>
-        <h1 className="mt-2 text-4xl font-semibold tracking-tight sm:text-5xl">Slippage Receipt</h1>
+        <p className="font-mono text-xs uppercase tracking-[0.2em] text-sol-green">Receipt · past trades</p>
+        <h1 className="mt-2 text-4xl font-semibold tracking-tight sm:text-5xl">What did your swaps really cost?</h1>
         <p className="mt-3 max-w-2xl text-zinc-400">
           Every swap has a hidden cost: the gap between what you got and what the market price said you should get.
           Paste a wallet and we price each fill against an independent pool, one second before it landed.
@@ -80,7 +77,7 @@ export function ReceiptApp() {
           onChange={(e) => setWallet(e.target.value)}
           placeholder="Solana wallet address"
           spellCheck={false}
-          className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 font-mono text-sm outline-none focus:border-amber-400"
+          className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 font-mono text-sm outline-none focus:border-sol-purple"
         />
         <div className="flex gap-1 rounded-lg border border-zinc-700 p-1">
           {DAY_OPTIONS.map((d) => (
@@ -97,13 +94,13 @@ export function ReceiptApp() {
         <button
           type="submit"
           disabled={busy || !wallet.trim()}
-          className="rounded-lg bg-amber-400 px-5 py-2.5 font-medium text-zinc-950 hover:bg-amber-300 disabled:opacity-50"
+          className="btn-sol rounded-lg px-5 py-2.5 font-medium disabled:opacity-50"
         >
           {busy ? "Printing…" : "Print receipt"}
         </button>
       </form>
       <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-zinc-400">
-        <WalletMultiButton style={{ height: 36, fontSize: 14, borderRadius: 8 }} />
+        {!publicKey && <span>Or connect a wallet (top right) to use your own.</span>}
         {publicKey && (
           <button type="button" onClick={useConnected} disabled={busy} className="underline decoration-zinc-600 underline-offset-4 hover:text-zinc-100">
             Use my connected wallet ({shortAddr(publicKey.toBase58())})
@@ -127,7 +124,6 @@ export function ReceiptApp() {
       )}
 
       <Methodology />
-      <Attribution />
     </main>
   );
 }
@@ -162,7 +158,7 @@ export function Receipt({
   return (
     <div className="receipt w-full min-w-0 self-start font-mono text-[13px] leading-relaxed text-zinc-900">
       <div className="text-center">
-        <div className="text-lg font-bold tracking-widest">SLIPPAGE RECEIPT</div>
+        <div className="text-lg font-bold tracking-widest">SLIPWISE RECEIPT</div>
         <div className="text-zinc-500">{start ? shortAddr(start.wallet) : "…"} · last {start?.days ?? "…"}d</div>
         <div className="text-zinc-500">{new Date().toISOString().slice(0, 10)}</div>
       </div>
@@ -253,12 +249,12 @@ export function Advice({ swaps, mev, tokens }: { swaps: MeasuredSwap[]; mev: Rec
   const tips = adviseReceipt(swaps, mev, (m) => sym(tokens, m));
   if (!tips.length) return null;
   return (
-    <div className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-4">
-      <div className="mb-2 text-xs font-semibold uppercase tracking-widest text-amber-300">What to change</div>
+    <div className="rounded-xl border border-sol-purple/40 bg-sol-purple/10 p-4">
+      <div className="mb-2 text-xs font-semibold uppercase tracking-widest text-sol-green">What to change</div>
       <ul className="space-y-2 text-sm text-zinc-200">
         {tips.map((t, i) => (
           <li key={i} className="flex gap-2">
-            <span className="text-amber-300">→</span>
+            <span className="text-sol-green">→</span>
             <span>{t.text}</span>
           </li>
         ))}
@@ -325,7 +321,7 @@ function TradeRow({ s, tokens, mev }: { s: MeasuredSwap; tokens: Map<string, Tok
         <div className="text-right">
           {cost !== undefined ? (
             <>
-              <div className={`font-mono text-sm ${cost < 0 ? "text-emerald-400" : cost > 0 ? "text-amber-300" : ""}`}>{usd(cost)}</div>
+              <div className={`font-mono text-sm ${cost < 0 ? "text-emerald-400" : cost > 0 ? "text-orange-300" : ""}`}>{usd(cost)}</div>
               <div className="font-mono text-xs text-zinc-500">{bps(s.costBps!)}</div>
             </>
           ) : (
@@ -385,7 +381,7 @@ function TradeDetail({ s, tokens, mev }: { s: MeasuredSwap; tokens: Map<string, 
         {s.status === "measured" && s.tokenIn && s.tokenOut && (
           <a
             href={`/check?${new URLSearchParams({ in: s.tokenIn, out: s.tokenOut, amount: String(s.amountIn) })}`}
-            className="text-amber-300 underline"
+            className="text-sol-green underline"
           >
             What would this trade cost now? →
           </a>
@@ -459,19 +455,5 @@ export function Methodology() {
         </ul>
       </div>
     </section>
-  );
-}
-
-export function Attribution() {
-  return (
-    <footer className="mt-12 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-zinc-800 pt-6 text-xs text-zinc-500">
-      <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" className="hover:text-zinc-300">
-        Price data by <b>CoinGecko API</b>
-      </a>
-      <a href="https://www.geckoterminal.com" target="_blank" rel="noreferrer" className="hover:text-zinc-300">
-        On-chain data provided by <b>GeckoTerminal</b>
-      </a>
-      <span>Not financial advice. Prices are estimates from public pool data.</span>
-    </footer>
   );
 }

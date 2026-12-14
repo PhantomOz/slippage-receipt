@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
   const f = fieldsFromParams(req.nextUrl.searchParams);
   const body: ActionGetResponse = {
     icon: new URL("/api/og/default", req.nextUrl.origin).toString(),
-    title: f ? `Stamp slippage receipt for ${shortAddr(f.wallet)}` : "Stamp a slippage receipt",
+    title: f ? `Stamp a Slipwise receipt for ${shortAddr(f.wallet)}` : "Stamp a Slipwise receipt",
     description: f
       ? `$${f.cost.toFixed(2)} hidden cost on $${f.vol.toFixed(2)} of swaps (${f.bps.toFixed(1)} bps), last ${f.days}d. Signing writes this receipt to Solana as a memo.`
       : "Open a receipt on the site first.",

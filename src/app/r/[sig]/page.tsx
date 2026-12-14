@@ -6,7 +6,7 @@ export async function generateMetadata({ params }: PageProps<"/r/[sig]">): Promi
   const { sig } = await params;
   const image = `/api/og/${sig}`;
   return {
-    title: "Stamped Slippage Receipt",
+    title: "Stamped receipt · Slipwise",
     description: "A Solana wallet's hidden swap costs, stamped on-chain and re-verifiable against CoinGecko data.",
     openGraph: { images: [image] },
     twitter: { card: "summary_large_image", images: [image] },

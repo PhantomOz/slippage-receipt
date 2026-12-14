@@ -38,7 +38,7 @@ export async function GET(_req: NextRequest, ctx: RouteContext<"/api/og/[sig]">)
           }}
         >
           <div style={{ display: "flex", justifyContent: "center", fontSize: 44, fontWeight: 700, letterSpacing: 6 }}>
-            SLIPPAGE RECEIPT
+            SLIPWISE RECEIPT
           </div>
           <div style={{ display: "flex", borderTop: "4px dashed #a1a1aa", margin: "28px 0" }} />
           {rows.map(([k, v]) => (

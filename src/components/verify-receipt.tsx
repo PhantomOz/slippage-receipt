@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { use, useEffect, useState } from "react";
-import { Attribution, Methodology, Receipt, TradeList } from "@/components/receipt-app";
+import { Methodology, Receipt, TradeList } from "@/components/receipt-app";
 import { useReport } from "@/hooks/use-report";
 import { shortAddr, solscanTx, time } from "@/lib/format";
 import { receiptDigest, type StampFields } from "@/lib/stamp";
@@ -53,9 +52,7 @@ export function VerifyReceipt({ params }: { params: Promise<{ sig: string }> }) 
   const f = stamp?.fields;
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-10 sm:py-14">
-      <Link href="/" className="font-mono text-xs uppercase tracking-[0.2em] text-amber-400">
-        ← Slippage Receipt
-      </Link>
+      <p className="font-mono text-xs uppercase tracking-[0.2em] text-sol-green">Verified on Solana</p>
       <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Stamped receipt</h1>
 
       {loadError && <p className="mt-6 rounded-lg border border-red-900 bg-red-950/50 p-3 text-red-300">{loadError}</p>}
@@ -105,7 +102,6 @@ export function VerifyReceipt({ params }: { params: Promise<{ sig: string }> }) 
         </section>
       )}
       <Methodology />
-      <Attribution />
     </main>
   );
 }

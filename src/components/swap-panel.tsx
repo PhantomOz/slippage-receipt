@@ -134,7 +134,7 @@ export function SwapPanel({
               disabled={started}
               onClick={() => setMode(m)}
               className={`rounded-full border px-3 py-1 text-xs disabled:opacity-50 ${
-                mode === m ? "border-amber-400 bg-amber-400/10 text-amber-200" : "border-zinc-700 text-zinc-400"
+                mode === m ? "border-sol-purple bg-sol-purple/15 text-violet-200" : "border-zinc-700 text-zinc-400"
               }`}
             >
               {m === "split" ? `2 halves, ~${pct(half.costBps)} each (recommended)` : `All at once, ~${pct(full.costBps)}`}
@@ -157,7 +157,7 @@ export function SwapPanel({
                   <button
                     onClick={() => swap(i)}
                     disabled={leg.kind === "working" || blocked}
-                    className="w-full rounded-lg bg-amber-400 px-4 py-2 font-medium text-zinc-950 hover:bg-amber-300 disabled:opacity-40"
+                    className="w-full btn-sol rounded-lg px-4 py-2 font-medium disabled:opacity-40"
                   >
                     {leg.kind === "working"
                       ? leg.step
@@ -224,7 +224,7 @@ function LegResult({
           </div>
           <div className="rounded bg-zinc-950 p-2">
             <div className="text-[11px] text-zinc-500">You paid</div>
-            <div className="text-amber-300">
+            <div className="text-orange-300">
               {pct(f.costBps)} · {usd(f.costUsd, 2)}
             </div>
           </div>

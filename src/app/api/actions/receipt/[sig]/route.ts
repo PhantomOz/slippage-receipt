@@ -17,7 +17,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/actions/rece
   const body: ActionGetResponse = stamp
     ? {
         icon: `${origin}/api/og/${sig}`,
-        title: `Slippage Receipt · ${shortAddr(stamp.fields.wallet)}`,
+        title: `Slipwise receipt · ${shortAddr(stamp.fields.wallet)}`,
         description: `$${stamp.fields.cost.toFixed(2)} hidden cost on $${stamp.fields.vol.toFixed(2)} of swaps (${stamp.fields.bps.toFixed(1)} bps) over ${stamp.fields.days}d, ${stamp.fields.n} fills priced against CoinGecko pool data. Stamped on Solana${stamp.signer === stamp.fields.wallet ? " by the wallet owner" : ""}.`,
         label: "Open receipt",
         links: {
@@ -29,7 +29,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/actions/rece
       }
     : {
         icon: `${origin}/api/og/default`,
-        title: "Slippage Receipt",
+        title: "Slipwise receipt",
         description: "No stamped receipt found for this transaction.",
         label: "Not found",
         disabled: true,
@@ -46,7 +46,7 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/actions/rec
   if (req.nextUrl.searchParams.get("go") === "mine") {
     try {
       const account = new PublicKey(((await req.json()) as ActionPostRequest).account).toBase58();
-      externalLink = `${origin}/?wallet=${account}&days=7`;
+      externalLink = `${origin}/receipt?wallet=${account}&days=7`;
     } catch {
       externalLink = origin;
     }
